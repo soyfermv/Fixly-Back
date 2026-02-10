@@ -62,3 +62,8 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 # Fixly-Back
 Backend proyecto integrador
 >>>>>>> a04522e458a79f6cb675a5325348931985089a59
+
+
+# Fixly-Backsccscs
+Backend proyecto integrador
+>>>>>>> a04522e458a79f6cb675a5325348931985089a59

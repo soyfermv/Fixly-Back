@@ -2,9 +2,12 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Database\Seeders\SeedRoles;
+use Database\Seeders\SeedPermisos;
+use Database\Seeders\TipoResidenteSeeder;
+use Database\Seeders\EstatusLoteSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -12,14 +15,17 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database.
+     * comando para ejecutar seeders
+     * php artisan db:seed
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            // Aquí puedes agregar otros seeders si los tienes
+            SeedRoles::class,
+            SeedPermisos::class,
+            TipoResidenteSeeder::class,
+            EstatusLoteSeeder::class,
         ]);
     }
 }

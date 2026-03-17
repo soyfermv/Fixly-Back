@@ -11,12 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-    Schema::create('usuarios', function (Blueprint $table) {
+            Schema::create('usuarios', function (Blueprint $table) {
 
             $table->id();
 
             // relación multi tenant(para saber a que fraccionamiento pertenece el usuario)
-                $table->foreignId('fraccionamiento_id')
+                $table->foreignId('id_fraccionamiento')
                     ->constrained('fraccionamientos')
                     ->cascadeOnDelete();
 
@@ -28,14 +28,13 @@ return new class extends Migration
 
             // login
             $table->string('email')->unique();
-            //$table->timestamp('email_verified_at')->nullable();
+            $table->timestamp('email_verified_at')->nullable();
             $table->string('password');
 
             // rol del usuario
-            $table->string('role')->default('residente');
-
-            // relación con lote (para saber si el usuario es propietario de algun lote)
-            $table->foreignId('lote_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('id_rol')
+                ->constrained('roles')
+                ->cascadeOnDelete();
 
             // estado del usuario
             $table->boolean('activo')->default(true);
@@ -45,8 +44,8 @@ return new class extends Migration
 
             $table->timestamps();
         });
-    }
 
+    }
 
     /**
      * Reverse the migrations.

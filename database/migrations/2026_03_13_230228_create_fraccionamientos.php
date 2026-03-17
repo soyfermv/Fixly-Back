@@ -11,17 +11,23 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('fraccionamientos', function (Blueprint $table) {
+    Schema::create('fraccionamientos', function (Blueprint $table) {
             $table->id();
 
             $table->string('nombre');
-            $table->text('descripcion')->nullable();
-
-            // ubicación
-            $table->string('direccion')->nullable();
-            $table->string('ciudad')->nullable();
+            // plan contratado
+            $table->foreignId('id_plan')
+                ->nullable()
+                ->constrained('planes')
+                ->cascadeOnDelete();
+            
+            // ubicación — se llena automático con API del SAT por CP
+            $table->string('codigo_postal', 10)->nullable();
             $table->string('estado')->nullable();
-            $table->string('codigo_postal')->nullable();
+            $table->string('municipio')->nullable();
+            $table->string('colonia')->nullable();
+            $table->string('calle')->nullable();
+            $table->string('num_exterior', 20)->nullable();
 
             // contacto
             $table->string('telefono_contacto')->nullable();
@@ -30,15 +36,10 @@ return new class extends Migration
             // sistema
             $table->boolean('activo')->default(true);
 
-            // plano del fraccionamiento
-            $table->string('plano_url')->nullable();
-
-            // multi tenant
-            //$table->string('subdominio')->nullable();
-
             $table->timestamps();
         });
     }
+
 
     /**
      * Reverse the migrations.

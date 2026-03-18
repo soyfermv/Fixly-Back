@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\RegisterRequest;
+use App\Models\Fraccionamiento;
+use App\Models\Usuario;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
+{
+    public function registro(RegisterRequest $request): JsonResponse
+    {
+        DB::beginTransaction();
+
+        try {
+            $fraccionamiento = new Fraccionamiento();
+            $fraccionamiento->nombre = $request->nombre_fraccionamiento;
+            $fraccionamiento->activo = true;
+            $fraccionamiento->save();
+
+            $usuario = new Usuario();
+            $usuario->nombre = $request->nombre;
+            $usuario->apellido_paterno = $request->apellido_paterno;
+            $usuario->apellido_materno = $request->apellido_materno;
+            $usuario->telefono = $request->telefono;
+            $usuario->email = $request->email;
+            $usuario->password = bcrypt($request->password);
+            $usuario->id_fraccionamiento = $fraccionamiento->id;
+            $usuario->id_rol = 1;
+            $usuario->activo = true;
+            $usuario->save();
+
+            DB::commit();
+
+            event(new Registered($usuario));
+
+            $token = $usuario->createToken('auth_token')->plainTextToken;
+
+            return response()->json([
+                'message'         => 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
+                'token'           => $token,
+                'usuario'         => $usuario,
+                'fraccionamiento' => $fraccionamiento,
+            ], 201);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'message' => 'Error al registrar',
+                'error'   => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+
+    //Aqui valida que los datos registrados coincida el correo y password
+    public function login(Request $request): JsonResponse
+    {
+        $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $usuario = Usuario::where('email', $request->email)->first();
+
+        if (! $usuario || ! Hash::check($request->password, $usuario->password)) {
+            return response()->json(['message' => 'Credenciales incorrectas'], 401);
+        }
+
+        if (! $usuario->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
+        }
+
+        $token = $usuario->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Login exitoso',
+            'token'   => $token,
+            'usuario' => $usuario,
+        ]);
+    }
+
+    //Detecta si ya habia una sesion previa con ese correo
+    public function logout(Request $request): JsonResponse
+    {
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->json(['message' => 'Sesión cerrada']);
+    }
+
+    public function verifyEmail(Request $request, $id, $hash): JsonResponse
+    {
+        $usuario = Usuario::findOrFail($id);
+
+        if (! hash_equals((string) $hash, sha1($usuario->getEmailForVerification()))) {
+            return response()->json(['message' => 'Enlace inválido'], 403);
+        }
+
+        if ($usuario->hasVerifiedEmail()) {
+            return response()->json(['message' => 'Ya verificado']);
+        }
+
+        $usuario->markEmailAsVerified();
+
+        return response()->json(['message' => 'Correo verificado correctamente']);
+    }
+
+    //Esto detecta el envio del correo pero del boton para saber si ya vencio el correo o reenviar otro
+    public function resendVerification(Request $request): JsonResponse
+    {
+        if ($request->user()->hasVerifiedEmail()) {
+            return response()->json(['message' => 'El correo ya está verificado']);
+        }
+
+        $request->user()->sendEmailVerificationNotification();
+
+        return response()->json(['message' => 'Correo de verificación reenviado']);
+    }
+
+    public function checkVerification(Request $request): JsonResponse
+    {
+        return response()->json([
+            'verificado' => $request->user()->hasVerifiedEmail()
+        ]);
+    }
+}

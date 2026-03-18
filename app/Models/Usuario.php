@@ -1,16 +1,16 @@
 <?php
-
 namespace App\Models;
-
 use Illuminate\Foundation\Auth\User as Authenticatable;
+//Agregue modelo de Notificable para la notificacion y el correo
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 
-class Usuario extends Authenticatable
+class Usuario extends Authenticatable implements MustVerifyEmail
 {
-    use HasApiTokens;
-    protected $table = 'usuarios';
-
+    use HasApiTokens, Notifiable;
+protected $table = 'usuarios';
     protected $fillable = [
         'id_fraccionamiento',
         'id_rol',

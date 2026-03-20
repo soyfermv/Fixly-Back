@@ -4,6 +4,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\FraccionamientoController;
+
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -26,4 +28,10 @@ Route::prefix('auth')->group(function () {
         Route::post('/email/resend', [AuthController::class, 'resendVerification']);
         Route::get('/email/check',   [AuthController::class, 'checkVerification']);
     });
+});
+
+//Ruta de fraccionamiento 
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/fraccionamiento',  [FraccionamientoController::class, 'show']);
+    Route::put('/fraccionamiento',  [FraccionamientoController::class, 'update']);
 });

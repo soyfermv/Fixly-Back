@@ -11,7 +11,7 @@ class Permiso extends Model
     protected $fillable = [
         'nombre',
         'clave',
-        'modulo',
+        'id_modulo',
         'activo',
     ];
 
@@ -30,5 +30,9 @@ class Permiso extends Model
             'id_permiso',
             'id_rol'
         );
+    }
+    public function modulo()
+    {
+        return $this->belongsTo(Modulo::class, 'id_modulo');
     }
 }

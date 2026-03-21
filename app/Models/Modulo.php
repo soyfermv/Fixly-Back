@@ -12,6 +12,8 @@ class Modulo extends Model
         'nombre',
         'descripcion',
         'activo',
+        'created_at',
+        'updated_at',
     ];
 
     protected function casts(): array

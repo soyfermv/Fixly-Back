@@ -11,10 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('modulos', function (Blueprint $table) {
+        Schema::create('permisos', function (Blueprint $table) {
             $table->id();
             $table->string('nombre');
-            $table->text('descripcion')->nullable();
+            $table->string('clave')->unique();   // "lotes.crear", "pagos.ver"
+            $table->foreignId('id_modulo')->constrained('modulos')->onDelete('cascade'); // Relación con la tabla modulos
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
@@ -25,6 +26,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('modulos');
+        Schema::dropIfExists('permisos');
     }
 };

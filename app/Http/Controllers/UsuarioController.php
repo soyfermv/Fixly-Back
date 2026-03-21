@@ -10,7 +10,6 @@ use App\Models\Fraccionamiento;
 
 class UsuarioController extends Controller
 {
-    use hasApiTokens;
 
     public function index()
     {
@@ -20,27 +19,31 @@ class UsuarioController extends Controller
     public function store(Request $request)
     {
 
-        //crear el fraccionamiento
-        $fraccionamiento = new Fraccionamiento();
-        $fraccionamiento->nombre = $request->nombre_fraccionamiento;
-        $fraccionamiento->save();
-        // Lógica para crear un nuevo usuario
-        $usuario = new Usuario();
-        $usuario->nombre = $request->nombre;
-        $usuario->apellido_paterno = $request->apellido_paterno;
-        $usuario->apellido_materno = $request->apellido_materno;
-        $usuario->telefono = $request->telefono;
-        $usuario->email = $request->email;
-        $usuario->id_fraccionamiento = $fraccionamiento->id; // Asegúrate de que el fraccionamiento se asigne correctamente
-        $usuario->id_rol = 1; // Asegúrate de que el rol se asigne correctamente
-        $usuario->activo = true; // Por defecto, el usuario se crea como activo
-        $usuario->password = $request->password; // Laravel lo hashea automáticamente por el cast 'hashed' en el modelo
+        $request->validate([
+            'nombre'           => 'required|string|max:100',
+            'apellido_paterno' => 'nullable|string|max:100',
+            'apellido_materno' => 'nullable|string|max:100',
+            'telefono'         => 'nullable|string|max:20',
+            'email'            => 'required|email|unique:usuarios,email',
+            'password'         => 'required|min:8',
+            'id_rol'           => 'required|exists:roles,id',
+        ]);
 
+        $usuario = new Usuario();
+        $usuario->nombre             = $request->nombre;
+        $usuario->apellido_paterno   = $request->apellido_paterno;
+        $usuario->apellido_materno   = $request->apellido_materno;
+        $usuario->telefono           = $request->telefono;
+        $usuario->email              = $request->email;
+        $usuario->password           = $request->password;
+        $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
+        $usuario->id_rol             = $request->id_rol;
+        $usuario->activo             = true;
         $usuario->save();
 
         return response()->json([
             'message' => 'Usuario creado correctamente',
-            'usuario' => $usuario
+            'usuario' => $usuario,
         ], 201);
     }
 

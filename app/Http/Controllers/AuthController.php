@@ -56,8 +56,6 @@ class AuthController extends Controller
         }
     }
 
-
-    //Aqui valida que los datos registrados coincida el correo y password
     public function login(Request $request): JsonResponse
     {
         $request->validate([
@@ -75,16 +73,19 @@ class AuthController extends Controller
             return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
         }
 
+        // Trae el fraccionamiento del usuario
+        $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);
+
         $token = $usuario->createToken('auth_token')->plainTextToken;
 
         return response()->json([
-            'message' => 'Login exitoso',
-            'token'   => $token,
-            'usuario' => $usuario,
+            'message'         => 'Login exitoso',
+            'token'           => $token,
+            'usuario'         => $usuario,
+            'fraccionamiento' => $fraccionamiento,
         ]);
     }
 
-    //Detecta si ya habia una sesion previa con ese correo
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()->delete();
@@ -109,7 +110,6 @@ class AuthController extends Controller
         return response()->json(['message' => 'Correo verificado correctamente']);
     }
 
-    //Esto detecta el envio del correo pero del boton para saber si ya vencio el correo o reenviar otro
     public function resendVerification(Request $request): JsonResponse
     {
         if ($request->user()->hasVerifiedEmail()) {

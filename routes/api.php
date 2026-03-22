@@ -7,6 +7,13 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PermisosController;
 use App\Http\Controllers\RolController;
 use App\Http\Controllers\ModuloController;
+use App\Http\Controllers\FraccionamientoController;
+use App\Models\Plan;
+use App\Http\Controllers\EstatusLoteController;
+use App\Http\Controllers\AccionesController;
+
+
+
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -58,4 +65,31 @@ Route::prefix('auth')->group(function () {
         Route::post('/email/resend', [AuthController::class, 'resendVerification']);
         Route::get('/email/check',   [AuthController::class, 'checkVerification']);
     });
+});
+
+
+//Ruta de fraccionamiento 
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/fraccionamiento',  [FraccionamientoController::class, 'show']);
+    Route::put('/fraccionamiento',  [FraccionamientoController::class, 'update']);
+});
+
+
+//Planes 
+Route::get('/planes', function() {
+    return response()->json(Plan::all());
+});
+
+//Status del lote
+Route::middleware('auth:sanctum')->group(function () {
+    Route::apiResource('estatus-lote', EstatusLoteController::class);
+});
+
+//Acciones
+Route::prefix('acciones')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [AccionesController::class, 'index']);
+    Route::post('/',       [AccionesController::class, 'store']);
+    Route::get('/{id}',    [AccionesController::class, 'show']);
+    Route::put('/{id}',    [AccionesController::class, 'update']);
+    Route::delete('/{id}', [AccionesController::class, 'destroy']);
 });

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class EstatusLote extends Model
 {
-    protected $table = 'estatus_lotes';
+    protected $table = 'status_lote';
 
     protected $fillable = [
         'nombre',

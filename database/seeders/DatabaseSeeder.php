@@ -8,6 +8,8 @@ use Database\Seeders\SeedRoles;
 use Database\Seeders\SeedPermisos;
 use Database\Seeders\TipoResidenteSeeder;
 use Database\Seeders\EstatusLoteSeeder;
+use Database\Seeders\SeederModulos;
+use Database\Seeders\PlanesSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -21,12 +23,12 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
-            // Aquí puedes agregar otros seeders si los tienes
             SeedRoles::class,
+            SeederModulos::class,   
             SeedPermisos::class,
+            PlanesSeeder::class,
             TipoResidenteSeeder::class,
             EstatusLoteSeeder::class,
-            SeederModulos::class,
         ]);
     }
 }

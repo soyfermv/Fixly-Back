@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use App\Models\Lote;
+
+class LoteController extends Controller
+{
+    public function index(Request $request)
+    {
+        $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with(['statusLote'])
+            ->get();
+
+        return response()->json($lotes);
+    }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'numero'        => 'required|string|max:20',
+            'manzana'       => 'required|string|max:20',
+            'id_statuslote' => 'required|exists:status_lote,id',
+            'tiene_adeudo'  => 'sometimes|boolean',
+            'coordenadas'   => 'nullable|array',
+            'activo'        => 'sometimes|boolean',
+        ]);
+
+        $lote = new Lote();
+        $lote->numero             = $request->numero;
+        $lote->manzana            = $request->manzana;
+        $lote->id_statuslote      = $request->id_statuslote;
+        $lote->id_fraccionamiento = $request->user()->id_fraccionamiento;
+        $lote->tiene_adeudo       = $request->tiene_adeudo ?? false;
+        $lote->coordenadas        = $request->coordenadas  ?? null;
+        $lote->activo             = $request->activo       ?? null;
+        $lote->save();
+
+        return response()->json([
+            'message' => 'Lote creado correctamente',
+            'lote'    => $lote->load('statusLote'),
+        ], 201);
+    }
+
+    public function show(Request $request, $id)
+    {
+        $lote = Lote::where('id', $id)
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with(['statusLote', 'usuarios'])
+            ->first();
+
+        if (!$lote) {
+            return response()->json(['message' => 'Lote no encontrado'], 404);
+        }
+
+        return response()->json($lote);
+    }
+
+    public function update(Request $request, $id)
+    {
+        $lote = Lote::where('id', $id)
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->first();
+
+        if (!$lote) {
+            return response()->json(['message' => 'Lote no encontrado'], 404);
+        }
+
+        $request->validate([
+            'numero'        => 'sometimes|string|max:20',
+            'manzana'       => 'sometimes|string|max:20',
+            'observaciones' => 'nullable|string',
+            'id_statuslote' => 'sometimes|exists:status_lote,id',
+            'tiene_adeudo'  => 'sometimes|boolean',
+            'coordenadas'   => 'nullable|array',
+            'activo'        => 'sometimes|boolean',
+        ]);
+
+        $lote->numero        = $request->numero        ?? $lote->numero;
+        $lote->manzana       = $request->manzana       ?? $lote->manzana;
+        $lote->observaciones = $request->observaciones ?? $lote->observaciones;
+        $lote->id_statuslote = $request->id_statuslote ?? $lote->id_statuslote;
+        $lote->tiene_adeudo  = $request->tiene_adeudo  ?? $lote->tiene_adeudo;
+        $lote->coordenadas   = $request->coordenadas   ?? $lote->coordenadas;
+        $lote->activo        = $request->activo        ?? $lote->activo;
+        $lote->save();
+
+        return response()->json([
+            'message' => 'Lote actualizado correctamente',
+            'lote'    => $lote->load('statusLote'),
+        ]);
+    }
+
+    public function destroy(Request $request, $id)
+    {
+        $lote = Lote::where('id', $id)
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->first();
+
+        if (!$lote) {
+            return response()->json(['message' => 'Lote no encontrado'], 404);
+        }
+
+        $tieneResidentes = $lote->usuarios()->wherePivot('activo', true)->exists();
+
+        if ($tieneResidentes) {
+            return response()->json([
+                'message' => 'No se puede eliminar un lote con residentes activos'
+            ], 422);
+        }
+
+        $lote->delete();
+
+        return response()->json(['message' => 'Lote eliminado correctamente']);
+    }
+}

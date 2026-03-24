@@ -11,6 +11,9 @@ use App\Http\Controllers\FraccionamientoController;
 use App\Models\Plan;
 use App\Http\Controllers\EstatusLoteController;
 use App\Http\Controllers\AccionesController;
+use App\Http\Controllers\LoteController;
+use App\Http\Controllers\AvisoController;
+use App\Http\Controllers\LoteUsuarioController;
 
 
 
@@ -19,14 +22,8 @@ Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
-// Usuarios
-Route::prefix('usuarios')->middleware('auth:sanctum')->group(function () {
-    Route::get('/',        [UsuarioController::class, 'index']);   // listar
-    Route::post('/',       [UsuarioController::class, 'store']);   // crear
-    Route::get('/{id}',    [UsuarioController::class, 'show']);    // ver uno
-    Route::put('/{id}',    [UsuarioController::class, 'update']);  // actualizar
-    Route::delete('/{id}', [UsuarioController::class, 'destroy']); // eliminar
-});
+//Usuario esta ruta hace lo mismo de editar,eliminar y actualizar
+Route::apiResource('usuarios', UsuarioController::class)->middleware('auth:sanctum');
 
 // Roles
 Route::prefix('roles')->middleware('auth:sanctum')->group(function () {
@@ -92,4 +89,31 @@ Route::prefix('acciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/{id}',    [AccionesController::class, 'show']);
     Route::put('/{id}',    [AccionesController::class, 'update']);
     Route::delete('/{id}', [AccionesController::class, 'destroy']);
+});
+
+//Lote 
+Route::prefix('lotes')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [LoteController::class, 'index']);
+    Route::post('/',       [LoteController::class, 'store']);
+    Route::get('/{id}',    [LoteController::class, 'show']);
+    Route::put('/{id}',    [LoteController::class, 'update']);
+    Route::delete('/{id}', [LoteController::class, 'destroy']);
+});
+
+// Lotes Usuarios
+Route::prefix('lotes-usuarios')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [LoteUsuarioController::class, 'index']);
+    Route::post('/',       [LoteUsuarioController::class, 'store']);
+    Route::get('/{id}',    [LoteUsuarioController::class, 'show']);
+    Route::put('/{id}',    [LoteUsuarioController::class, 'update']);
+    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy']);
+});
+
+//Aviso 
+Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [AvisoController::class, 'index']);
+    Route::post('/',       [AvisoController::class, 'store']);
+    Route::get('/{id}',    [AvisoController::class, 'show']);
+    Route::put('/{id}',    [AvisoController::class, 'update']);
+    Route::delete('/{id}', [AvisoController::class, 'destroy']);
 });

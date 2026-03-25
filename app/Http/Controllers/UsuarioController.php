@@ -34,7 +34,7 @@ class UsuarioController extends Controller
         $usuario->apellido_materno   = $request->apellido_materno;
         $usuario->telefono           = $request->telefono;
         $usuario->email              = $request->email;
-        $usuario->password           = bcrypt($request->password); // 👈 encriptar
+        $usuario->password           = bcrypt($request->password); // encriptar
         $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $usuario->id_rol             = $request->id_rol;
         $usuario->activo             = true;

@@ -24,4 +24,8 @@ class TipoResidente extends Model
     {
         return $this->hasMany(LoteUsuario::class, 'id_tipo_residente');
     }
+    public function fraccionamiento()
+    {
+        return $this->belongsTo(Fraccionamiento::class, 'id_fraccionamiento');
+    }
 }

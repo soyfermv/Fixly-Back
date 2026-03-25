@@ -18,6 +18,9 @@ use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\SeguimientoReporteController;
 use App\Http\Controllers\CPController;
 use App\Http\Controllers\ResidenteController;
+use App\Http\Controllers\PagoController;
+use App\Http\Controllers\CargoController;
+use App\Http\Controllers\ConceptoPagoController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -145,4 +148,31 @@ Route::prefix('residentes')->middleware('auth:sanctum')->group(function () {
     Route::put('/{id}', [ResidenteController::class, 'update']);
     Route::delete('/{id}', [ResidenteController::class, 'destroy']);
     Route::get('/tipo_residente', [ResidenteController::class, 'tipo_residente']);
+});
+
+// Pagos
+Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [ConceptoPagoController::class, 'index']);
+    Route::post('/', [ConceptoPagoController::class, 'store']);
+    Route::get('/{id}', [ConceptoPagoController::class, 'show']);
+    Route::put('/{id}', [ConceptoPagoController::class, 'update']);
+    Route::delete('/{id}', [ConceptoPagoController::class, 'destroy']);
+});
+
+// Cargos
+Route::prefix('cargos')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [CargoController::class, 'index']);
+    Route::post('/', [CargoController::class, 'store']);
+    Route::get('/{id}', [CargoController::class, 'show']);
+    Route::put('/{id}', [CargoController::class, 'update']);
+    Route::delete('/{id}', [CargoController::class, 'destroy']);
+});
+
+// Conceto pago
+Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [PagoController::class, 'index']);
+    Route::post('/', [PagoController::class, 'store']);
+    Route::get('/{id}', [PagoController::class, 'show']);
+    Route::put('/{id}', [PagoController::class, 'update']);
+    Route::delete('/{id}', [PagoController::class, 'destroy']);
 });

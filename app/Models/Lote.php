@@ -11,7 +11,6 @@ class Lote extends Model
     protected $fillable = [
         'numero',
         'manzana',
-        'observaciones',
         'id_statuslote',
         'id_fraccionamiento',
         'tiene_adeudo',
@@ -51,9 +50,9 @@ class Lote extends Model
 
     public function propietario()
     {
-        return $this->usuarios()
-            ->wherePivot('id_tipo_residente', 1) // 1 = propietario
-            ->first();
+        return $this->hasOne(LoteUsuario::class, 'id_lote')
+            ->where('id_tipo_residente', 1) // dueño
+            ->where('activo', true);
     }
 
     public function cargos()

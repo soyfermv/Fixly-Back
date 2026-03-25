@@ -14,9 +14,8 @@ use App\Http\Controllers\AccionesController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\AvisoController;
 use App\Http\Controllers\LoteUsuarioController;
-
-
-
+use App\Http\Controllers\CPController;
+use App\Http\Controllers\ResidenteController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -47,6 +46,7 @@ Route::prefix('modulos')->middleware('auth:sanctum')->group(function () {
     Route::get('/',        [ModuloController::class, 'index']);   // listar
 });
 
+Route::get('/codigo-postal/{cp}', [CPController::class, 'buscar']);
 
 
 //Ruta de registro y login
@@ -116,4 +116,22 @@ Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
     Route::get('/{id}',    [AvisoController::class, 'show']);
     Route::put('/{id}',    [AvisoController::class, 'update']);
     Route::delete('/{id}', [AvisoController::class, 'destroy']);
+});
+
+//residentes
+Route::prefix('residentes')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [ResidenteController::class, 'index']);
+    Route::post('/',       [ResidenteController::class, 'store']);
+    Route::get('/{id}',    [ResidenteController::class, 'show']);
+    Route::put('/{id}',    [ResidenteController::class, 'update']);
+    Route::delete('/{id}', [ResidenteController::class, 'destroy']);
+    Route::get('/tipo_residente', [ResidenteController::class, 'tipo_residente']);
+});
+//lotes-usuarios
+Route::prefix('lotes-usuarios')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [LoteUsuarioController::class, 'index']);
+    Route::post('/',       [LoteUsuarioController::class, 'store']);
+    Route::get('/{id}',    [LoteUsuarioController::class, 'show']);
+    Route::put('/{id}',    [LoteUsuarioController::class, 'update']);
+    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy']);
 });

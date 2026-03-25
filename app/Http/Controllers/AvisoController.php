@@ -26,7 +26,7 @@ class AvisoController extends Controller
         $aviso = new Aviso();
         $aviso->titulo             = $request->titulo;
         $aviso->descripcion        = $request->descripcion;
-        $aviso->fecha              = now(); // ✅ automática
+        $aviso->fecha              = now(); 
         $aviso->fecha_expiracion   = $request->fecha_expiracion;
         $aviso->id_rol             = $request->id_rol;
         $aviso->activo             = $request->activo ?? true;

@@ -16,7 +16,18 @@ class LoteUsuarioController extends Controller
             ->with(['lote', 'usuario', 'tipoResidente'])
             ->get();
 
-        return response()->json($data);
+        $resultado = $data->map(function ($item) {
+            return [
+                'id' => $item->id,
+                'activo' => $item->activo,
+                'lote' => $item->lote->nombre ?? null,
+                'usuario' => $item->usuario->nombre ?? null,
+                'email' => $item->usuario->email ?? null,
+                'tipo_residente' => $item->tipoResidente->nombre ?? null,
+            ];
+        });
+
+        return response()->json($resultado);
     }
 
     public function store(Request $request)
@@ -39,8 +50,7 @@ class LoteUsuarioController extends Controller
         $activo = $request->activo ?? true;
 
         if ($request->id_tipo_residente == 1 && $activo) {
-
-            // evitar duplicado del mismo usuario
+            // Evitar duplicado del mismo propietario activo
             $existe = LoteUsuario::where('id_lote', $request->id_lote)
                 ->where('id_usuario', $request->id_usuario)
                 ->where('id_tipo_residente', 1)
@@ -53,14 +63,14 @@ class LoteUsuarioController extends Controller
                 ], 422);
             }
 
-            // DESACTIVAR PROPIETARIO ACTUAL
+            // Desactivar propietario actual
             LoteUsuario::where('id_lote', $request->id_lote)
                 ->where('id_tipo_residente', 1)
                 ->where('activo', true)
                 ->update(['activo' => false]);
         }
 
-        // CREAR REGISTRO
+        // Crear registro
         $loteUsuario = LoteUsuario::create([
             'id_lote' => $request->id_lote,
             'id_usuario' => $request->id_usuario,
@@ -121,7 +131,7 @@ class LoteUsuarioController extends Controller
             return response()->json(['message' => 'Registro no encontrado'], 404);
         }
 
-        // 🔥 En lugar de borrar, desactivar (historial)
+        // Desactivar en lugar de borrar
         $loteUsuario->activo = false;
         $loteUsuario->save();
 

@@ -20,12 +20,21 @@ class Reporte extends Model
         'activo',
     ];
 
+    protected $appends = ['imagen_url']; // 👈 agregado
+
     protected function casts(): array
     {
         return [
             'fecha_reporte' => 'date',
             'activo'        => 'boolean',
         ];
+    }
+
+    public function getImagenUrlAttribute() // 👈 agregado
+    {
+        return $this->imagen 
+            ? asset('storage/' . $this->imagen) 
+            : null;
     }
 
     public function usuario()

@@ -11,12 +11,28 @@ class LoteUsuarioController extends Controller
     {
         $data = LoteUsuario::with(['lote', 'usuario', 'tipoResidente'])->get();
 
-        return response()->json($data);
+        $resultado = $data->map(function ($item) {
+            return [
+                'id' => $item->id,
+                'activo' => $item->activo,
+
+                'lote' => $item->lote->nombre ?? null,
+                'usuario' => $item->usuario->nombre ?? null,
+                'email' => $item->usuario->email ?? null,
+                'tipo_residente' => $item->tipoResidente->nombre ?? null,
+            ];
+        });
+
+        return response()->json($resultado);
     }
 
     public function show($id)
     {
-        $loteUsuario = LoteUsuario::with(['lote', 'usuario', 'tipoResidente'])->find($id);
+        $loteUsuario = LoteUsuario::with([
+            'lote:id,nombre',
+            'usuario:id,nombre,email',
+            'tipoResidente:id,nombre'
+        ])->find($id);
 
         if (!$loteUsuario) {
             return response()->json(['message' => 'Registro no encontrado'], 404);

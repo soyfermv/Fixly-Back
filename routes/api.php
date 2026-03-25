@@ -14,6 +14,9 @@ use App\Http\Controllers\AccionesController;
 use App\Http\Controllers\LoteController;
 use App\Http\Controllers\AvisoController;
 use App\Http\Controllers\LoteUsuarioController;
+use App\Http\Controllers\ReporteController;
+use App\Http\Controllers\SeguimientoReporteController;
+
 
 
 
@@ -116,4 +119,22 @@ Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
     Route::get('/{id}',    [AvisoController::class, 'show']);
     Route::put('/{id}',    [AvisoController::class, 'update']);
     Route::delete('/{id}', [AvisoController::class, 'destroy']);
+});
+
+//Reporte
+Route::prefix('reportes')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [ReporteController::class, 'index']);
+    Route::post('/',       [ReporteController::class, 'store']);
+    Route::get('/{id}',    [ReporteController::class, 'show']);
+    Route::put('/{id}',    [ReporteController::class, 'update']);
+    Route::delete('/{id}', [ReporteController::class, 'destroy']);
+});
+
+
+Route::prefix('seguimiento-reporte')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',        [SeguimientoReporteController::class, 'index']);
+    Route::post('/',       [SeguimientoReporteController::class, 'store']);
+    Route::get('/{id}',    [SeguimientoReporteController::class, 'show']);
+    Route::put('/{id}',    [SeguimientoReporteController::class, 'update']);
+    Route::delete('/{id}', [SeguimientoReporteController::class, 'destroy']);
 });

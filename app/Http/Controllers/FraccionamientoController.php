@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Fraccionamiento;
+use App\Models\Bitacora; // 1. Importamos el modelo
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,7 +37,12 @@ class FraccionamientoController extends Controller
 
         $usuario = $request->user();
         $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
+        
+        // Realizamos la actualización
         $fraccionamiento->update($request->all());
+
+        // 2. Registro de edición en Bitácora
+        Bitacora::registrar(2, "Se actualizaron los datos generales del fraccionamiento: {$fraccionamiento->nombre}");
 
         return response()->json([
             'message'         => 'Fraccionamiento actualizado correctamente',

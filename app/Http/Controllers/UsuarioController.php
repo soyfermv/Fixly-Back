@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Usuario;
+use App\Models\Bitacora; // 1. Importamos el modelo de Bitácora
 
 class UsuarioController extends Controller
 {
@@ -34,11 +35,14 @@ class UsuarioController extends Controller
         $usuario->apellido_materno   = $request->apellido_materno;
         $usuario->telefono           = $request->telefono;
         $usuario->email              = $request->email;
-        $usuario->password           = bcrypt($request->password); // encriptar
+        $usuario->password           = bcrypt($request->password);
         $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $usuario->id_rol             = $request->id_rol;
         $usuario->activo             = true;
         $usuario->save();
+
+        // 2. Registro de creación en bitácora
+        Bitacora::registrar(1, "Se registró un nuevo usuario: {$usuario->nombre} {$usuario->apellido_paterno}");
 
         return response()->json([
             'message' => 'Usuario creado correctamente',
@@ -95,6 +99,9 @@ class UsuarioController extends Controller
 
         $usuario->save();
 
+        // 3. Registro de edición en bitácora
+        Bitacora::registrar(2, "Se actualizaron los datos del usuario: {$usuario->nombre} {$usuario->apellido_paterno}");
+
         return response()->json([
             'message' => 'Usuario actualizado correctamente',
             'usuario' => $usuario,
@@ -115,6 +122,9 @@ class UsuarioController extends Controller
         if ($usuario->id === $request->user()->id) {
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
+
+        // 4. Registro de eliminación en bitácora (antes del delete)
+        Bitacora::registrar(3, "Se eliminó al usuario: {$usuario->nombre} {$usuario->apellido_paterno}");
 
         $usuario->delete();
 

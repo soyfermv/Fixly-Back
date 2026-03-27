@@ -3,39 +3,52 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class Bitacora extends Model
 {
-    protected $table = 'bitacoras';
-
+    protected $table = 'bitacora';
+    
     protected $fillable = [
-        'id_usuario',
-        'id_fraccionamiento',
-        'id_accion',
-        'descripcion',
-        'ip',
-        'fecha',
+        'id_usuario', 
+        'id_fraccionamiento', 
+        'descripcion', 
+        'fecha'
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'fecha' => 'datetime',
-        ];
-    }
+    public $timestamps = true;
 
-    public function usuario()
-    {
+    // Relaciones
+    public function usuario() {
         return $this->belongsTo(Usuario::class, 'id_usuario');
     }
 
-    public function fraccionamiento()
-    {
+    public function fraccionamiento() {
         return $this->belongsTo(Fraccionamiento::class, 'id_fraccionamiento');
     }
 
-    public function accion()
+    /**
+     * MÉTODO PARA REGISTRAR MOVIMIENTOS
+     * Ahora fusiona el tipo de acción con la descripción
+     */
+    public static function registrar($tipo, $descripcion)
     {
-        return $this->belongsTo(Accion::class, 'id_accion');
+        $user = Auth::user();
+        
+        // 2. Mapeo interno: convertimos el número a texto
+        $acciones = [
+            1 => 'REGISTRO',
+            2 => 'EDICIÓN',
+            3 => 'ELIMINACIÓN'
+        ];
+
+        $prefijo = $acciones[$tipo] ?? 'MOVIMIENTO';
+
+        return self::create([
+            'id_usuario'         => $user->id,
+            'id_fraccionamiento' => $user->id_fraccionamiento, 
+            'descripcion'        => "[$prefijo] - $descripcion",
+            'fecha'              => now(),
+        ]);
     }
 }

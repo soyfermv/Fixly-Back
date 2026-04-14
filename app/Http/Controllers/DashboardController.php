@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class DashboardController extends Controller
+{
+    public function dashboard($anio)
+    {
+        try {
+
+            // ─── CARGOS POR MES (incluye recargos) ─────────────────────
+            $cargosPorMes = DB::table('cargos')
+                ->selectRaw('MONTH(fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
+                ->whereYear('fecha_emision', $anio)
+                ->where('activo', 1)
+                ->where('estatus', '!=', 'cancelado')
+                ->groupBy('mes_num')
+                ->get()
+                ->keyBy('mes_num');
+
+            // ─── PAGOS POR MES ────────────────────────────────────────
+            $pagosPorMes = DB::table('pagos')
+                ->selectRaw('MONTH(fecha_pago) as mes_num, SUM(monto) as total')
+                ->whereYear('fecha_pago', $anio)
+                ->where('estatus', 'pagado')
+                ->groupBy('mes_num')
+                ->get()
+                ->keyBy('mes_num');
+
+            // ─── FINANZAS (12 MESES COMPLETOS) ────────────────────────
+            $finanzas = collect(range(1, 12))->map(function ($mes) use ($cargosPorMes, $pagosPorMes) {
+
+                $cargos = isset($cargosPorMes[$mes]) ? $cargosPorMes[$mes]->total : 0;
+                $pagos  = isset($pagosPorMes[$mes])  ? $pagosPorMes[$mes]->total  : 0;
+
+                return [
+                    'mes' => $this->mesNombre($mes),
+                    'ingresos' => (int) $pagos,
+                    'adeudos'  => (int) max($cargos - $pagos, 0),
+                ];
+            });
+
+            // ─── REPORTES POR MES ─────────────────────────────────────
+            $reportesRaw = DB::table('reportes')
+                ->selectRaw('MONTH(created_at) as mes_num, COUNT(*) as total')
+                ->whereYear('created_at', $anio)
+                ->groupBy('mes_num')
+                ->get()
+                ->keyBy('mes_num');
+
+            $reportes = collect(range(1, 12))->map(function ($mes) use ($reportesRaw) {
+                return [
+                    'mes' => $this->mesNombre($mes),
+                    'reportes' => isset($reportesRaw[$mes])
+                        ? (int) $reportesRaw[$mes]->total
+                        : 0,
+                ];
+            });
+
+            // ─── ESTADO DE REPORTES ───────────────────────────────────
+            $estadoReportes = DB::table('reportes')
+                ->select('estatus', DB::raw('COUNT(*) as total'))
+                ->groupBy('estatus')
+                ->get()
+                ->map(function ($item) {
+                    return [
+                        'name' => $item->estatus,
+                        'value' => (int) $item->total
+                    ];
+                });
+
+            // ─── RESUMEN GENERAL (PRO) ────────────────────────────────
+            $totalCargos = DB::table('cargos')
+                ->whereYear('fecha_emision', $anio)
+                ->where('activo', 1)
+                ->where('estatus', '!=', 'cancelado')
+                ->sum(DB::raw('monto + monto_recargo'));
+
+            $totalPagos = DB::table('pagos')
+                ->whereYear('fecha_pago', $anio)
+                ->where('estatus', 'pagado')
+                ->sum('monto');
+
+            $adeudoTotal = $totalCargos - $totalPagos;
+
+            // ─── RESPONSE FINAL ───────────────────────────────────────
+            return response()->json([
+                'finanzas' => $finanzas->values(),
+                'reportes' => $reportes->values(),
+                'estadoReportes' => $estadoReportes,
+                'resumen' => [
+                    'total_cargos'   => (int) $totalCargos,
+                    'total_ingresos'=> (int) $totalPagos,
+                    'total_adeudos' => (int) max($adeudoTotal, 0),
+                ]
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Error en dashboard',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    // ─── HELPER MESES ────────────────────────────────────────────────
+    private function mesNombre($mes)
+    {
+        $meses = [
+            1 => 'Ene', 2 => 'Feb', 3 => 'Mar',
+            4 => 'Abr', 5 => 'May', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Ago', 9 => 'Sep',
+            10 => 'Oct', 11 => 'Nov', 12 => 'Dic'
+        ];
+
+        return $meses[$mes] ?? '';
+    }
+}

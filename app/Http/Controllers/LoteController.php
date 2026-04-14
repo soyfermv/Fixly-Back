@@ -4,18 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Lote;
+use App\Models\Bitacora; // 1. Importamos el modelo de Bitácora
 
 class LoteController extends Controller
 {
     public function index(Request $request)
     {
-$lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-    ->with(['statusLote', 'propietario.usuario'])
-    ->get()
-    ->map(function ($lote) {
-        $lote->propietario = $lote->propietario?->usuario;
-        return $lote;
-    });
+        $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with(['statusLote', 'propietario.usuario'])
+            ->get()
+            ->map(function ($lote) {
+                $lote->propietario = $lote->propietario?->usuario;
+                return $lote;
+            });
+            
         return response()->json($lotes);
     }
 
@@ -39,6 +41,9 @@ $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
         $lote->coordenadas = $request->coordenadas  ?? null;
         $lote->activo = $request->activo       ?? null;
         $lote->save();
+
+        // 2. Registro de creación
+        Bitacora::registrar(1, "Se registró el lote {$lote->numero} en la manzana {$lote->manzana}");
 
         return response()->json([
             'message' => 'Lote creado correctamente',
@@ -87,6 +92,9 @@ $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
         $lote->activo        = $request->activo        ?? $lote->activo;
         $lote->save();
 
+        // 3. Registro de edición
+        Bitacora::registrar(2, "Se actualizaron los datos del lote {$lote->numero} - Manzana {$lote->manzana}");
+
         return response()->json([
             'message' => 'Lote actualizado correctamente',
             'lote'    => $lote->load('statusLote'),
@@ -110,6 +118,9 @@ $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 'message' => 'No se puede eliminar un lote con residentes activos'
             ], 422);
         }
+
+        // 4. Registro de eliminación (antes del delete)
+        Bitacora::registrar(3, "Se eliminó el lote {$lote->numero} de la manzana {$lote->manzana}");
 
         $lote->delete();
 

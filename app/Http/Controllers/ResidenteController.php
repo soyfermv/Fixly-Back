@@ -4,33 +4,34 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Usuario;
+use App\Models\Bitacora; // 1. Importamos el modelo
 use Illuminate\Support\Facades\DB;
 
 class ResidenteController extends Controller
 {
     public function index(Request $request)
     {
+        $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('id_rol', 2)
+            ->with('rol')
+            ->get()
+            ->map(function ($u) {
+                return [
+                    'id' => $u->id,
+                    'nombre' => trim($u->nombre . ' ' . $u->apellido_paterno . ' ' . $u->apellido_materno),
+                    'email' => $u->email,
+                    'telefono' => $u->telefono,
+                    'tipousuario' => $u->rol->nombre ?? 'Residente',
+                    'fraccionamiento' => $u->fraccionamiento->nombre,
+                    'lote' => '-',
+                ];
+            })
+            ->values();
 
-    $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-        ->where('id_rol', 2)
-        ->with('rol')
-        ->get()
-        ->map(function ($u) {
-            return [
-                'id' => $u->id,
-                'nombre' => trim($u->nombre . ' ' . $u->apellido_paterno . ' ' . $u->apellido_materno),
-                'email' => $u->email,
-                'telefono' => $u->telefono,
-                'tipousuario' => $u->rol->nombre ?? 'Residente',
-                'fraccionamiento' => $u->fraccionamiento->nombre,
-                'lote' => '-',
-            ];
-        })
-        ->values();
-
-    return response()->json($residentes);
+        return response()->json($residentes);
     }
-    public function store (Request $request)
+
+    public function store(Request $request)
     {
         $request->validate([
             'nombre'           => 'required|string|max:100',
@@ -49,16 +50,20 @@ class ResidenteController extends Controller
         $usuario->email = $request->email;
         $usuario->password = bcrypt($request->password);
         $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
-        $usuario->id_rol = 2;
+        $usuario->id_rol = 2; // Forzado a Residente
         $usuario->activo = true;
-        $usuario->created_at = now();
-        $usuario->updated_at = now();
         $usuario->save();
-                return response()->json([
+
+        // 2. Registro de creación
+        $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
+        Bitacora::registrar(1, "Se registró un nuevo residente: {$nombreCompleto}");
+
+        return response()->json([
             'message' => 'Residente creado correctamente',
             'usuario' => $usuario,
         ], 201);
     }
+
     public function show($id, Request $request)
     {
         $usuario = Usuario::where('id', $id)
@@ -73,6 +78,7 @@ class ResidenteController extends Controller
 
         return response()->json($usuario);
     }
+
     public function update(Request $request, $id)
     {
         $usuario = Usuario::where('id', $id)
@@ -107,11 +113,16 @@ class ResidenteController extends Controller
 
         $usuario->save();
 
+        // 3. Registro de edición
+        $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
+        Bitacora::registrar(2, "Se actualizaron los datos del residente: {$nombreCompleto}");
+
         return response()->json([
             'message' => 'Residente actualizado correctamente',
             'usuario' => $usuario,
         ]);
     }
+
     public function destroy($id, Request $request)
     {
         $usuario = Usuario::where('id', $id)
@@ -127,11 +138,16 @@ class ResidenteController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
+        // 4. Registro de eliminación (antes del delete)
+        $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
+        Bitacora::registrar(3, "Se eliminó al residente: {$nombreCompleto}");
+
         $usuario->delete();
 
         return response()->json(['message' => 'Residente eliminado correctamente']);
     }
-    function tipo_residente(Request $request)
+
+    public function tipo_residente(Request $request)
     {
         $tipos = DB::table('tipos_residente')
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
@@ -139,5 +155,4 @@ class ResidenteController extends Controller
 
         return response()->json($tipos);
     }
-
 }

@@ -22,6 +22,7 @@ use App\Http\Controllers\PagoController;
 use App\Http\Controllers\CargoController;
 use App\Http\Controllers\ConceptoPagoController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\BitacoraController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -179,3 +180,8 @@ Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
 });
 //dashboard
 Route::get('/dashboard/{anio}', [DashboardController::class, 'dashboard']);
+
+// Bitácora
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/bitacoras', [BitacoraController::class, 'index']);
+});

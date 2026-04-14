@@ -21,6 +21,7 @@ use App\Http\Controllers\ResidenteController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\CargoController;
 use App\Http\Controllers\ConceptoPagoController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BitacoraController;
 
 Route::get('/user', function (Request $request) {
@@ -177,6 +178,8 @@ Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
     Route::put('/{id}', [PagoController::class, 'update']);
     Route::delete('/{id}', [PagoController::class, 'destroy']);
 });
+//dashboard
+Route::get('/dashboard/{anio}', [DashboardController::class, 'dashboard']);
 
 // Bitácora
 Route::middleware('auth:sanctum')->group(function () {

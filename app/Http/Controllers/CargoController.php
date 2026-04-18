@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cargo;
+use App\Models\Bitacora;
 use Illuminate\Http\Request;
 
 class CargoController extends Controller
@@ -32,6 +33,10 @@ class CargoController extends Controller
         $cargo->activo = true;
         $cargo->save();
 
+        $cargo->load(['conceptoPago', 'lote']);
+
+        Bitacora::registrar(1, "Se generó un cargo de $ {$cargo->monto} por concepto de '{$cargo->conceptoPago->nombre}' al lote {$cargo->lote->numero}");
+
         return response()->json(['message' => 'Cargo generado', 'cargo' => $cargo], 201);
     }
 
@@ -51,14 +56,26 @@ class CargoController extends Controller
             ->firstOrFail();
 
         $cargo->update($request->all());
+        
+        // 1. Cargamos las relaciones para obtener los nombres
+        $cargo->load(['conceptoPago', 'lote']);
+
+        // 2. Mensaje descriptivo sin IDs
+        Bitacora::registrar(2, "Se actualizaron los datos del cargo por '{$cargo->conceptoPago->nombre}' ($ {$cargo->monto}) del lote {$cargo->lote->numero}");
+
         return response()->json(['message' => 'Cargo actualizado', 'cargo' => $cargo]);
     }
 
     public function destroy(Request $request, $id)
     {
+        // 3. Buscamos el cargo y cargamos sus relaciones ANTES de borrarlo
         $cargo = Cargo::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with(['conceptoPago', 'lote']) // 👈 Vital para tener los nombres
             ->firstOrFail();
+        
+        // 4. Mensaje descriptivo para la eliminación
+        Bitacora::registrar(3, "Se eliminó el cargo de '{$cargo->conceptoPago->nombre}' por $ {$cargo->monto} del lote {$cargo->lote->numero}");
         
         $cargo->delete();
         return response()->json(['message' => 'Cargo eliminado correctamente']);

@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Reporte;
-use Illuminate\Support\Facades\Storage; // 👈 agregado
+use App\Models\Bitacora; // 1. Importamos el modelo
+use Illuminate\Support\Facades\Storage;
 
 class ReporteController extends Controller
 {
@@ -45,6 +46,9 @@ class ReporteController extends Controller
         }
 
         $reporte->save();
+
+        // 2. Registro de creación
+        Bitacora::registrar(1, "Se creó un nuevo reporte: {$reporte->titulo}");
 
         return response()->json([
             'message' => 'Reporte creado correctamente',
@@ -94,17 +98,16 @@ class ReporteController extends Controller
         $reporte->activo        = $request->activo        ?? $reporte->activo;
 
         if ($request->hasFile('imagen')) {
-
-            // 🔥 borrar imagen anterior
             if ($reporte->imagen) {
                 Storage::disk('public')->delete($reporte->imagen);
             }
-
-            // 🔥 guardar nueva
             $reporte->imagen = $request->file('imagen')->store('reportes', 'public');
         }
 
         $reporte->save();
+
+        // 3. Registro de edición
+        Bitacora::registrar(2, "Se actualizaron los datos del reporte: {$reporte->titulo}");
 
         return response()->json([
             'message' => 'Reporte actualizado correctamente',
@@ -122,7 +125,9 @@ class ReporteController extends Controller
             return response()->json(['message' => 'Reporte no encontrado'], 404);
         }
 
-        // 🔥 borrar imagen del storage
+        // 4. Registro de eliminación (antes de borrar para tener el título)
+        Bitacora::registrar(3, "Se eliminó el reporte: {$reporte->titulo}");
+
         if ($reporte->imagen) {
             Storage::disk('public')->delete($reporte->imagen);
         }

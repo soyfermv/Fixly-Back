@@ -14,7 +14,7 @@ class CPController extends Controller
         }
 
     $res = Http::get("https://api.copomex.com/query/info_cp/{$cp}", [
-        'token' => '51d95d9e-9760-4f38-8d25-c2a0200f0033',
+        'token' => config('services.copomex.token'),
     ]);
 
     $data = $res->json();

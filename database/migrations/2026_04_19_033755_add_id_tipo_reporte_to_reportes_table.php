@@ -1,35 +1,24 @@
 <?php
 
-namespace Database\Seeders;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
-use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
-
-class TipoReporteSeeder extends Seeder
+return new class extends Migration
 {
-    public function run(): void
+    public function up(): void
     {
-        // Limpiamos los registros anteriores
-        DB::table('tipo_reporte')->truncate();
-
-        $tipos = [
-            ['nombre' => 'Plomería menor',    'descripcion' => 'Grifo, fuga pequeña',       'comision' => 100.00, 'dias_vencimiento' => 10],
-            ['nombre' => 'Plomería mayor',    'descripcion' => 'Tubería rota, drenaje',      'comision' => 300.00, 'dias_vencimiento' => 20],
-            ['nombre' => 'Electricidad',      'descripcion' => 'Apagadores, contactos',      'comision' => 80.00,  'dias_vencimiento' => 10],
-            ['nombre' => 'Drenaje/Desazolve', 'descripcion' => 'Tapado o desbordado',        'comision' => 200.00, 'dias_vencimiento' => 15],
-            ['nombre' => 'Jardinería',        'descripcion' => 'Poda, áreas verdes',         'comision' => 120.00, 'dias_vencimiento' => 15],
-            ['nombre' => 'Alumbrado público', 'descripcion' => 'Foco o poste dañado',        'comision' => 80.00,  'dias_vencimiento' => 10],
-            ['nombre' => 'Daño en barda',     'descripcion' => 'Muro roto o vandalizado',    'comision' => 150.00, 'dias_vencimiento' => 20],
-            ['nombre' => 'Área común',        'descripcion' => 'Alberca, gimnasio, salón',   'comision' => 200.00, 'dias_vencimiento' => 15],
-        ];
-
-        foreach ($tipos as $tipo) {
-            DB::table('tipo_reporte')->insert([
-                ...$tipo,
-                'activo'     => true,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
+        Schema::table('reportes', function (Blueprint $table) {
+            // Agregamos la columna que conectará con la tabla tipo_reporte
+            $table->foreignId('id_tipo_reporte')->nullable()->after('id_lote')->constrained('tipo_reporte');
+        });
     }
-}
+
+    public function down(): void
+    {
+        Schema::table('reportes', function (Blueprint $table) {
+            $table->dropForeign(['id_tipo_reporte']);
+            $table->dropColumn('id_tipo_reporte');
+        });
+    }
+};

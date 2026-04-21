@@ -34,7 +34,7 @@ class Reporte extends Model
         return $this->belongsTo(TipoReporte::class, 'id_tipo_reporte');
     }
 
-    public function seguimientos() // 👈 agrega esta
+    public function seguimientos()
     {
         return $this->hasMany(SeguimientoReporte::class, 'id_reporte');
     }

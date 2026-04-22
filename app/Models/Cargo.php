@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 
 class Cargo extends Model
@@ -56,4 +57,18 @@ class Cargo extends Model
     {
         return $this->hasMany(Pago::class, 'id_cargo');
     }
+
+    public function getTotalAPagarAttribute()
+    {
+        $hoy = Carbon::now();
+        $vencimiento = Carbon::parse($this->fecha_vencimiento);
+
+        if ($hoy->greaterThan($vencimiento) && $this->estatus !== 'pagado') {
+            return $this->monto + $this->monto_recargo;
+        }
+
+        return $this->monto;
+    }
+
+    protected $appends = ['total_a_pagar'];
 }

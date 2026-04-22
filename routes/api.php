@@ -23,6 +23,7 @@ use App\Http\Controllers\CargoController;
 use App\Http\Controllers\ConceptoPagoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BitacoraController;
+use App\Http\Controllers\TipoReporteController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -178,6 +179,16 @@ Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
     Route::put('/{id}', [PagoController::class, 'update']);
     Route::delete('/{id}', [PagoController::class, 'destroy']);
 });
+
+// Tipo de reporte
+Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [TipoReporteController::class, 'index']);
+    Route::post('/', [TipoReporteController::class, 'store']);
+    Route::get('/{id}', [TipoReporteController::class, 'show']);
+    Route::put('/{id}', [TipoReporteController::class, 'update']);
+    Route::delete('/{id}', [TipoReporteController::class, 'destroy']);
+});
+
 //dashboard
 Route::get('/dashboard/{anio}', [DashboardController::class, 'dashboard']);
 

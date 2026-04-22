@@ -47,6 +47,7 @@ class AuthController extends Controller
                 'usuario'         => $usuario,
                 'fraccionamiento' => $fraccionamiento,
             ], 201);
+
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
@@ -73,8 +74,12 @@ class AuthController extends Controller
             return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
         }
 
-        // Trae el fraccionamiento del usuario
         $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);
+
+        $lote = DB::table('lotes_usuarios')
+            ->where('id_usuario', $usuario->id)
+            ->where('activo', 1)
+            ->first();
 
         $token = $usuario->createToken('auth_token')->plainTextToken;
 
@@ -83,6 +88,7 @@ class AuthController extends Controller
             'token'           => $token,
             'usuario'         => $usuario,
             'fraccionamiento' => $fraccionamiento,
+            'lote'            => $lote,
         ]);
     }
 

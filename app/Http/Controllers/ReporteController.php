@@ -171,4 +171,12 @@ class ReporteController extends Controller
             "Se generó un cargo de $ {$cargo->monto} por comisión del reporte: '{$reporte->titulo}' con vencimiento en {$reporte->tipoReporte->dias_vencimiento} días"
         );
     }
+    public function reportesPorLote($id_lote)
+    {
+        $reportes = Reporte::where('id_lote', $id_lote)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return response()->json($reportes);
+    }
 }

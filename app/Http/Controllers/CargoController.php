@@ -38,26 +38,19 @@ class CargoController extends Controller
         $cargo->estatus            = $request->estatus ?? 'pendiente';
         $cargo->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $cargo->activo             = true;
-        $cargo->origen = 'periodico'; 
+        $cargo->origen             = 'periodico'; 
 
         $cargo->save();
 
         // 🔥 IMPORTANTE: recargar relaciones
         $cargo->load(['conceptoPago', 'lote']);
 
-        // 🔥 PROTECCIÓN contra null (esto evita el 500)
         $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
         $lote     = $cargo->lote?->numero ?? 'N/A';
 
-        Bitacora::registrar(
-            1,
-            "Se generó un cargo de $ {$cargo->monto} por concepto de '{$concepto}' al lote {$lote}"
-        );
+        Bitacora::registrar(1, "Se generó un cargo de $ {$cargo->monto} por concepto de '{$concepto}' al lote {$lote}");
 
-        return response()->json([
-            'message' => 'Cargo generado',
-            'cargo' => $cargo
-        ], 201);
+        return response()->json(['message' => 'Cargo generado correctamente', 'cargo' => $cargo], 201);
     }
 
     public function show(Request $request, $id)
@@ -71,57 +64,44 @@ class CargoController extends Controller
     }
 
     public function update(Request $request, $id)
-{
-    $cargo = Cargo::where('id', $id)
-        ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-        ->firstOrFail();
+    {
+        $cargo = Cargo::where('id', $id)
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->firstOrFail();
 
-    $request->validate([
-        'id_concepto_pago'  => 'sometimes|nullable|exists:concepto_pago,id',
-        'id_usuario'        => 'sometimes|exists:usuarios,id',
-        'id_lote'           => 'sometimes|exists:lotes,id',
-        'monto'             => 'sometimes|numeric',
-        'estatus'           => 'sometimes|string',
-        'fecha_vencimiento' => 'sometimes|date',
-    ]);
+        $request->validate([
+            'id_concepto_pago'  => 'sometimes|nullable|exists:concepto_pago,id',
+            'id_usuario'        => 'sometimes|exists:usuarios,id',
+            'id_lote'           => 'sometimes|exists:lotes,id',
+            'monto'             => 'sometimes|numeric',
+            'estatus'           => 'sometimes|string',
+            'fecha_vencimiento' => 'sometimes|date',
+        ]);
 
-    $data = $request->only([
-        'id_concepto_pago',
-        'id_usuario',
-        'id_lote',
-        'monto',
-        'monto_recargo',
-        'fecha_vencimiento',
-        'estatus'
-    ]);
+        $data = $request->only([
+            'id_concepto_pago', 'id_usuario', 'id_lote', 
+            'monto', 'monto_recargo', 'fecha_vencimiento', 'estatus'
+        ]);
 
-    // 🚨 FIX CRÍTICO: evitar 0 en FK
-    if (isset($data['id_concepto_pago']) && ($data['id_concepto_pago'] == 0)) {
-        unset($data['id_concepto_pago']);
+        if (isset($data['id_concepto_pago']) && ($data['id_concepto_pago'] == 0)) {
+            unset($data['id_concepto_pago']);
+        }
+
+        $data = array_filter($data, function ($value) {
+            return $value !== '' && $value !== null;
+        });
+
+        $cargo->update($data);
+        
+        $cargo->load(['conceptoPago', 'lote']);
+
+        $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
+        $lote     = $cargo->lote?->numero ?? 'N/A';
+
+        Bitacora::registrar(2, "Se actualizaron los datos del cargo por '{$concepto}' ($ {$cargo->monto}) del lote {$lote}");
+
+        return response()->json(['message' => 'Cargo actualizado con éxito', 'cargo' => $cargo]);
     }
-
-    // 🚨 limpiar vacíos
-    $data = array_filter($data, function ($value) {
-        return $value !== '' && $value !== null;
-    });
-
-    $cargo->update($data);
-
-    $cargo->load(['conceptoPago', 'lote']);
-
-    $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
-    $lote     = $cargo->lote?->numero ?? 'N/A';
-
-    Bitacora::registrar(
-        2,
-        "Se actualizaron los datos del cargo por '{$concepto}' ($ {$cargo->monto}) del lote {$lote}"
-    );
-
-    return response()->json([
-        'message' => 'Cargo actualizado',
-        'cargo' => $cargo
-    ]);
-}
 
     public function destroy(Request $request, $id)
     {
@@ -129,15 +109,12 @@ class CargoController extends Controller
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['conceptoPago', 'lote'])
             ->firstOrFail();
-
+        
         $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
         $lote     = $cargo->lote?->numero ?? 'N/A';
 
-        Bitacora::registrar(
-            3,
-            "Se eliminó el cargo de '{$concepto}' por $ {$cargo->monto} del lote {$lote}"
-        );
-
+        Bitacora::registrar(3, "Se eliminó el cargo de '{$concepto}' por $ {$cargo->monto} del lote {$lote}");
+        
         $cargo->delete();
 
         return response()->json(['message' => 'Cargo eliminado correctamente']);

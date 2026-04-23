@@ -13,6 +13,8 @@ return new class extends Migration
             $table->string('nombre');
             $table->string('descripcion')->nullable();
             $table->decimal('comision', 10, 2);
+            $table->decimal('recargo', 10, 2)->default(0);
+            $table->integer('dias_vencimiento');
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });

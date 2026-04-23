@@ -23,7 +23,7 @@ class Lote extends Model
         return [
             'tiene_adeudo' => 'boolean',
             'activo'       => 'boolean',
-            'coordenadas'  => 'array', // convierte automático JSON string ↔ array
+            'coordenadas'  => 'array',
         ];
     }
 
@@ -63,5 +63,16 @@ class Lote extends Model
     public function reportes()
     {
         return $this->hasMany(Reporte::class, 'id_lote');
+    }
+
+    public function conceptos()
+    {
+        // Relaciona Lote con ConceptoPago a través de la tabla pivote lote_concepto
+        return $this->belongsToMany(
+            ConceptoPago::class, 
+            'lote_concepto', 
+            'id_lote', 
+            'id_concepto_pago'
+        )->withPivot('activo')->wherePivot('activo', true);
     }
 }

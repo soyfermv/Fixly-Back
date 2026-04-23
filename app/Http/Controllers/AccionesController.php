@@ -4,12 +4,11 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Accion;
-use App\Models\Bitacora; // 1. Importamos el modelo de Bitácora
+use App\Models\Bitacora;
 use App\Models\Fraccionamiento;
 
 class AccionesController extends Controller
 {
-    // Ajustado para ser dinámico como los demás
     private function getFraccionamientoId(Request $request)
     {
         return $request->user()->id_fraccionamiento;
@@ -31,7 +30,6 @@ class AccionesController extends Controller
             'id_fraccionamiento' => $this->getFraccionamientoId($request),
         ]);
 
-        // 2. Registro de creación
         Bitacora::registrar(1, "Se definió una nueva acción en el sistema: '{$accion->nombre}'");
 
         return response()->json($accion, 201);
@@ -53,7 +51,6 @@ class AccionesController extends Controller
         $accion->nombre = $request->nombre;
         $accion->save();
 
-        // 3. Registro de edición
         Bitacora::registrar(2, "Se actualizó el nombre de la acción: '{$accion->nombre}'");
 
         return response()->json($accion);
@@ -63,7 +60,6 @@ class AccionesController extends Controller
     {
         $accion = Accion::findOrFail($id);
 
-        // 4. Registro de eliminación (antes de borrar)
         Bitacora::registrar(3, "Se eliminó la acción del sistema: '{$accion->nombre}'");
 
         $accion->delete();

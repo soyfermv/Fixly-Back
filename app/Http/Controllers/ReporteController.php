@@ -7,13 +7,14 @@ use App\Models\Reporte;
 use App\Models\Cargo;
 use App\Models\Bitacora;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 class ReporteController extends Controller
 {
     public function index(Request $request)
     {
         $reportes = Reporte::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->with(['usuario', 'lote', 'seguimientos', 'tipoReporte']) // 👈
+            ->with(['usuario', 'lote', 'seguimientos', 'tipoReporte'])
             ->orderBy('fecha_reporte', 'asc')
             ->get();
 
@@ -26,7 +27,7 @@ class ReporteController extends Controller
             'titulo'          => 'required|string|max:255',
             'descripcion'     => 'required|string',
             'id_lote'         => 'nullable|exists:lotes,id',
-            'id_tipo_reporte' => 'required|exists:tipo_reporte,id', // 👈
+            'id_tipo_reporte' => 'required|exists:tipo_reporte,id',
             'fecha_reporte'   => 'required|date',
             'estatus'         => 'sometimes|string|in:abierto,en_proceso,resuelto,cerrado,cancelado',
             'imagen'          => 'nullable|image|max:2048',
@@ -37,7 +38,7 @@ class ReporteController extends Controller
         $reporte->titulo             = $request->titulo;
         $reporte->descripcion        = $request->descripcion;
         $reporte->id_lote            = $request->id_lote;
-        $reporte->id_tipo_reporte    = $request->id_tipo_reporte; // 👈
+        $reporte->id_tipo_reporte    = $request->id_tipo_reporte;
         $reporte->fecha_reporte      = $request->fecha_reporte;
         $reporte->estatus            = $request->estatus ?? 'abierto';
         $reporte->activo             = $request->activo ?? true;
@@ -49,6 +50,10 @@ class ReporteController extends Controller
         }
 
         $reporte->save();
+
+        if (strtolower($reporte->estatus) === 'resuelto') {
+            $this->generarCargoComision($reporte);
+        }
 
         Bitacora::registrar(1, "Se creó un nuevo reporte: {$reporte->titulo}");
 
@@ -62,7 +67,7 @@ class ReporteController extends Controller
     {
         $reporte = Reporte::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->with(['usuario', 'lote', 'seguimientos.usuario', 'tipoReporte']) // 👈
+            ->with(['usuario', 'lote', 'seguimientos.usuario', 'tipoReporte'])
             ->first();
 
         if (!$reporte) {
@@ -112,7 +117,7 @@ class ReporteController extends Controller
 
         $reporte->save();
 
-        if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
+        if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
             $this->generarCargoComision($reporte);
         }
 
@@ -145,32 +150,35 @@ class ReporteController extends Controller
         return response()->json(['message' => 'Reporte eliminado correctamente']);
     }
 
-    // 👇 Genera el cargo automáticamente al marcar resuelto
     private function generarCargoComision(Reporte $reporte): void
     {
-        $reporte->load('tipoReporte');
+        $tipo = DB::table('tipo_reporte')
+            ->where('id', $reporte->id_tipo_reporte)
+            ->first();
 
-        if (!$reporte->tipoReporte) return;
+        if (!$tipo) {
+            \Log::error("No se encontró el tipo de reporte ID: " . $reporte->id_tipo_reporte);
+            return;
+        }
 
         $cargo = new Cargo();
         $cargo->id_usuario         = $reporte->id_usuario;
         $cargo->id_lote            = $reporte->id_lote;
         $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago = 1;
-        $cargo->origen = 'reporte';
-        $cargo->monto              = $reporte->tipoReporte->comision;
-        $cargo->monto_recargo      = 0;
+        $cargo->id_concepto_pago   = 1;
+        $cargo->origen             = 'reporte';
+        $cargo->monto              = (float) $tipo->comision;
+        $cargo->monto_recargo      = (float) $tipo->recargo;
         $cargo->fecha_emision      = now();
-        $cargo->fecha_vencimiento  = now()->addDays($reporte->tipoReporte->dias_vencimiento); // 👈 dinámico
+        $dias = (int) ($tipo->dias_vencimiento ?? 15);
+        $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
         $cargo->estatus            = 'pendiente';
         $cargo->activo             = true;
         $cargo->save();
 
-        Bitacora::registrar(
-            1,
-            "Se generó un cargo de $ {$cargo->monto} por comisión del reporte: '{$reporte->titulo}' con vencimiento en {$reporte->tipoReporte->dias_vencimiento} días"
-        );
+        \Log::info("Cargo de reporte generado automáticamente - Reporte: {$reporte->id}");
     }
+
     public function reportesPorLote($id_lote)
     {
         $reportes = Reporte::where('id_lote', $id_lote)

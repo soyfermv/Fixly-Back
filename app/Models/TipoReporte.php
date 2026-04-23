@@ -12,6 +12,8 @@ class TipoReporte extends Model
         'nombre',
         'descripcion',
         'comision',
+        'recargo',
+        'dias_vencimiento',
         'activo',
     ];
 

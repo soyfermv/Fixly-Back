@@ -40,4 +40,14 @@ class ConceptoPago extends Model
     {
         return $this->hasMany(Cargo::class, 'id_concepto_pago');
     }
+
+    public function lotes()
+    {
+        return $this->belongsToMany(
+            Lote::class, 
+            'lote_concepto', 
+            'id_concepto_pago', 
+            'id_lote'
+        )->withPivot('activo');
+    }
 }

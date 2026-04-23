@@ -23,6 +23,7 @@ class TipoReporteController extends Controller
             'dias_vencimiento' => 'required|integer|min:1',
         ]);
 
+        // Al usar $request->all(), asegúrate de que 'recargo' esté en el $fillable del Modelo
         $tipo = new TipoReporte($request->all());
         $tipo->activo = true;
         $tipo->save();

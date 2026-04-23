@@ -69,11 +69,18 @@ class AuthController extends Controller
             return response()->json(['message' => 'Credenciales incorrectas'], 401);
         }
 
-        if (! $usuario->hasVerifiedEmail()) {
-            return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
+        if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {
+            return response()->json([
+                'message' => 'Debes verificar tu correo antes de iniciar sesión'
+            ], 403);
         }
 
         $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);
+
+        $lote = DB::table('lotes_usuarios')
+            ->where('id_usuario', $usuario->id)
+            ->where('activo', 1)
+            ->first();
 
         $token = $usuario->createToken('auth_token')->plainTextToken;
 
@@ -82,6 +89,7 @@ class AuthController extends Controller
             'token'           => $token,
             'usuario'         => $usuario,
             'fraccionamiento' => $fraccionamiento,
+            'lote'            => $lote,
         ]);
     }
 

@@ -10,6 +10,8 @@ use Database\Seeders\TipoResidenteSeeder;
 use Database\Seeders\EstatusLoteSeeder;
 use Database\Seeders\SeederModulos;
 use Database\Seeders\PlanesSeeder;
+use Database\Seeders\TipoReporteSeeder;
+
 
 class DatabaseSeeder extends Seeder
 {
@@ -24,11 +26,13 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             SeedRoles::class,
-            SeederModulos::class,   
+            SeederModulos::class,
             SeedPermisos::class,
             PlanesSeeder::class,
             TipoResidenteSeeder::class,
             EstatusLoteSeeder::class,
+            TipoReporteSeeder::class,
+
         ]);
     }
 }

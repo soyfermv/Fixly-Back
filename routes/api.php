@@ -130,6 +130,7 @@ Route::prefix('reportes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [ReporteController::class, 'index']);
     Route::post('/', [ReporteController::class, 'store']);
     Route::get('/{id}', [ReporteController::class, 'show']);
+    Route::get('/lote/{id_lote}', [ReporteController::class, 'reportesPorLote']);
     Route::put('/{id}', [ReporteController::class, 'update']);
     Route::delete('/{id}', [ReporteController::class, 'destroy']);
 });

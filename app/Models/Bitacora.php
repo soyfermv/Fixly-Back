@@ -28,14 +28,13 @@ class Bitacora extends Model
     }
 
     /**
-     * MÉTODO PARA REGISTRAR MOVIMIENTOS
-     * Ahora fusiona el tipo de acción con la descripción
+     * Ajustado para soportar Jobs automáticos donde no hay sesión de usuario.
      */
-    public static function registrar($tipo, $descripcion)
+    public static function registrar($tipo, $descripcion, $id_fracc = null)
     {
+        // Intentamos obtener el usuario, pero sabemos que puede ser null en Jobs
         $user = Auth::user();
         
-        // 2. Mapeo interno: convertimos el número a texto
         $acciones = [
             1 => 'REGISTRO',
             2 => 'EDICIÓN',
@@ -45,8 +44,8 @@ class Bitacora extends Model
         $prefijo = $acciones[$tipo] ?? 'MOVIMIENTO';
 
         return self::create([
-            'id_usuario'         => $user->id,
-            'id_fraccionamiento' => $user->id_fraccionamiento, 
+            'id_usuario'         => $user ? $user->id : null, 
+            'id_fraccionamiento' => $id_fracc ?? ($user ? $user->id_fraccionamiento : null), 
             'descripcion'        => "[$prefijo] - $descripcion",
             'fecha'              => now(),
         ]);

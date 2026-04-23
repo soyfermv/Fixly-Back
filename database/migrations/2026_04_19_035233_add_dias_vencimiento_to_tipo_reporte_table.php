@@ -9,14 +9,18 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('tipo_reporte', function (Blueprint $table) {
-            $table->integer('dias_vencimiento')->default(15);
+            if (!Schema::hasColumn('tipo_reporte', 'dias_vencimiento')) {
+                $table->integer('dias_vencimiento')->default(15);
+            }
         });
     }
 
     public function down(): void
     {
         Schema::table('tipo_reporte', function (Blueprint $table) {
-            $table->dropColumn('dias_vencimiento');
+            if (Schema::hasColumn('tipo_reporte', 'dias_vencimiento')) {
+                $table->dropColumn('dias_vencimiento');
+            }
         });
     }
 };

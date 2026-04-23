@@ -165,7 +165,7 @@ class ReporteController extends Controller
         $cargo->id_usuario         = $reporte->id_usuario;
         $cargo->id_lote            = $reporte->id_lote;
         $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago   = 1;
+        $cargo->id_concepto_pago   = null;
         $cargo->origen             = 'reporte';
         $cargo->monto              = (float) $tipo->comision;
         $cargo->monto_recargo      = (float) $tipo->recargo;

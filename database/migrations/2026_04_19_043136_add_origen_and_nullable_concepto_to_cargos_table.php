@@ -17,9 +17,11 @@ return new class extends Migration
                   ->nullable()
                   ->change();
 
-            $table->enum('origen', ['periodico', 'reporte'])
-                  ->default('periodico')
-                  ->after('id_fraccionamiento');
+            if (!Schema::hasColumn('cargos', 'origen')) {
+                $table->enum('origen', ['periodico', 'reporte'])
+                      ->default('periodico')
+                      ->after('id_fraccionamiento');
+            }
         });
     }
 
@@ -34,7 +36,9 @@ return new class extends Migration
                   ->nullable(false)
                   ->change();
 
-            $table->dropColumn('origen');
+            if (Schema::hasColumn('cargos', 'origen')) {
+                $table->dropColumn('origen');
+            }
         });
     }
 };

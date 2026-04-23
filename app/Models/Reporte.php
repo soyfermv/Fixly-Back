@@ -10,7 +10,7 @@ class Reporte extends Model
         'id_usuario',
         'id_fraccionamiento',
         'id_lote',
-        'id_tipo_reporte', // 🚀 Inyectado de V2: Necesario para comisiones
+        'id_tipo_reporte',
         'titulo',
         'descripcion',
         'fecha_reporte',
@@ -19,8 +19,7 @@ class Reporte extends Model
         'activo',
     ];
 
-    // 🚀 Mantenido de V1: Facilita mostrar imágenes en el Front
-    protected $appends = ['imagen_url']; 
+    protected $appends = ['imagen_url'];
 
     protected function casts(): array
     {
@@ -30,15 +29,12 @@ class Reporte extends Model
         ];
     }
 
-    // 🚀 Mantenido de V1: Accessor para la URL de la imagen
-    public function getImagenUrlAttribute() 
+    public function getImagenUrlAttribute()
     {
-        return $this->imagen 
-            ? asset('storage/' . $this->imagen) 
+        return $this->imagen
+            ? asset('storage/' . $this->imagen)
             : null;
     }
-
-    // --- Relaciones ---
 
     public function usuario()
     {
@@ -55,18 +51,9 @@ class Reporte extends Model
         return $this->belongsTo(TipoReporte::class, 'id_tipo_reporte');
     }
 
-    /**
-     * 🚀 Inyectado de V2: Relación con los montos de comisión y recargos
-     */
-    public function tipoReporte()
-    {
-        return $this->belongsTo(TipoReporte::class, 'id_tipo_reporte');
-    }
-
     public function seguimientos()
     {
-        // Mantenemos el orderBy de V1 para que el Front muestre el historial en orden
         return $this->hasMany(SeguimientoReporte::class, 'id_reporte')
-            ->orderBy('created_at', 'asc'); 
+            ->orderBy('created_at', 'asc');
     }
 }

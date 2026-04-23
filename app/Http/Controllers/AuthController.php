@@ -47,7 +47,6 @@ class AuthController extends Controller
                 'usuario'         => $usuario,
                 'fraccionamiento' => $fraccionamiento,
             ], 201);
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
@@ -70,8 +69,10 @@ class AuthController extends Controller
             return response()->json(['message' => 'Credenciales incorrectas'], 401);
         }
 
-        if (! $usuario->hasVerifiedEmail()) {
-            return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
+        if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {
+            return response()->json([
+                'message' => 'Debes verificar tu correo antes de iniciar sesión'
+            ], 403);
         }
 
         $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);

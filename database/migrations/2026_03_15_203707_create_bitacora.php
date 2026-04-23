@@ -21,8 +21,8 @@ return new class extends Migration
                 ->constrained('fraccionamientos')
                 ->cascadeOnDelete();
 
-            $table->text('descripcion')->nullable(); // detalle de lo que hizo
-            // $table->string('ip')->nullable();        // ip desde donde lo hizo
+            $table->text('descripcion')->nullable();
+            // $table->string('ip')->nullable();
             $table->datetime('fecha')->useCurrent();
 
             $table->timestamps();

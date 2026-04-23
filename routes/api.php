@@ -23,7 +23,7 @@ use App\Http\Controllers\CargoController;
 use App\Http\Controllers\ConceptoPagoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BitacoraController;
-use App\Http\Controllers\TipoReporteController;
+use App\Http\Controllers\TipoReporteController; // 🚀 Inyectado de V2
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -153,13 +153,15 @@ Route::prefix('residentes')->middleware('auth:sanctum')->group(function () {
     Route::get('/tipo_residente', [ResidenteController::class, 'tipo_residente']);
 });
 
-// Pagos
+// Pagos (Conceptos)
 Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [ConceptoPagoController::class, 'index']);
     Route::post('/', [ConceptoPagoController::class, 'store']);
     Route::get('/{id}', [ConceptoPagoController::class, 'show']);
     Route::put('/{id}', [ConceptoPagoController::class, 'update']);
     Route::delete('/{id}', [ConceptoPagoController::class, 'destroy']);
+    Route::get('/{id}/lotes-asignados', [ConceptoPagoController::class, 'getLotesAsignados']);
+    Route::post('/{id}/asignar-lotes', [ConceptoPagoController::class, 'asignarLotes']);
 });
 
 // Cargos
@@ -171,7 +173,7 @@ Route::prefix('cargos')->middleware('auth:sanctum')->group(function () {
     Route::delete('/{id}', [CargoController::class, 'destroy']);
 });
 
-// Conceto pago
+// Pagos (Registros)
 Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [PagoController::class, 'index']);
     Route::post('/', [PagoController::class, 'store']);
@@ -189,10 +191,16 @@ Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
     Route::delete('/{id}', [TipoReporteController::class, 'destroy']);
 });
 
-//dashboard
+// Dashboard
 Route::get('/dashboard/{anio}', [DashboardController::class, 'dashboard']);
 
 // Bitácora
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bitacoras', [BitacoraController::class, 'index']);
+});
+
+// Ruta para disparar cargos asignados en conceptos de pago
+Route::get('/disparar-cargos-test', function () {
+    \App\Jobs\GenerarCargosRecurrentes::dispatch();
+    return "🚀 Job disparado. Revisa la tabla de cargos en un momento.";
 });

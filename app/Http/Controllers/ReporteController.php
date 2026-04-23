@@ -51,9 +51,8 @@ class ReporteController extends Controller
 
         $reporte->save();
 
-        // 🚀 Si nace como 'resuelto', se genera el cargo de inmediato
+        // Si el reporte nace 'resuelto', genera el cobro de inmediato.
         if (strtolower($reporte->estatus) === 'resuelto') {
-            \Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
             $this->generarCargoComision($reporte);
         }
 
@@ -119,7 +118,7 @@ class ReporteController extends Controller
 
         $reporte->save();
 
-        // 🚀 Si cambia a 'resuelto' ahora, se genera el cargo
+        // Si el estatus cambia a 'resuelto', disparamos el cargo.
         if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
             $this->generarCargoComision($reporte);
         }
@@ -153,9 +152,11 @@ class ReporteController extends Controller
         return response()->json(['message' => 'Reporte eliminado correctamente']);
     }
 
+    /**
+     * Genera el cargo por comisión y recargo basándose en el Tipo de Reporte
+     */
     private function generarCargoComision(Reporte $reporte): void
     {
-        // 1. Buscamos los datos directos para evitar fallos de caché o relaciones nulas
         $tipo = DB::table('tipo_reporte')
             ->where('id', $reporte->id_tipo_reporte)
             ->first();
@@ -165,21 +166,17 @@ class ReporteController extends Controller
             return;
         }
 
-        // 2. Creamos el registro en la tabla cargos
         $cargo = new Cargo();
         $cargo->id_usuario         = $reporte->id_usuario;
         $cargo->id_lote            = $reporte->id_lote;
         $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago   = 1; // El ID que creamos como "puente"
+        $cargo->id_concepto_pago   = 1;
         $cargo->origen             = 'reporte';
         
-        // 3. Integración de montos (Comisión + Recargo)
         $cargo->monto              = (float) $tipo->comision;
         $cargo->monto_recargo      = (float) $tipo->recargo; 
         
         $cargo->fecha_emision      = now();
-        
-        // 4. Fecha de vencimiento dinámica según el tipo
         $dias = (int) ($tipo->dias_vencimiento ?? 15); 
         $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
         
@@ -188,6 +185,6 @@ class ReporteController extends Controller
         
         $cargo->save();
 
-        \Log::info("Cargo de reporte generado - Monto: {$cargo->monto}, Recargo: {$cargo->monto_recargo}");
+        \Log::info("Cargo de reporte generado automáticamente - Reporte: {$reporte->id}");
     }
 }

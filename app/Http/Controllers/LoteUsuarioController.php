@@ -50,7 +50,6 @@ class LoteUsuarioController extends Controller
         $activo = $request->activo ?? true;
 
         if ($request->id_tipo_residente == 1 && $activo) {
-            // Evitar duplicado del mismo propietario activo
             $existe = LoteUsuario::where('id_lote', $request->id_lote)
                 ->where('id_usuario', $request->id_usuario)
                 ->where('id_tipo_residente', 1)
@@ -131,7 +130,6 @@ class LoteUsuarioController extends Controller
             return response()->json(['message' => 'Registro no encontrado'], 404);
         }
 
-        // Desactivar en lugar de borrar
         $loteUsuario->activo = false;
         $loteUsuario->save();
 

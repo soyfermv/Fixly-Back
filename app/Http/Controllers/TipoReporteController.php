@@ -19,11 +19,10 @@ class TipoReporteController extends Controller
             'nombre'           => 'required|string|max:255',
             'descripcion'      => 'nullable|string',
             'comision'         => 'required|numeric|min:0',
-            'recargo'          => 'required|numeric|min:0', // 👈 Agregado
+            'recargo'          => 'required|numeric|min:0',
             'dias_vencimiento' => 'required|integer|min:1',
         ]);
 
-        // Al usar $request->all(), asegúrate de que 'recargo' esté en el $fillable del Modelo
         $tipo = new TipoReporte($request->all());
         $tipo->activo = true;
         $tipo->save();
@@ -47,7 +46,7 @@ class TipoReporteController extends Controller
             'nombre'           => 'sometimes|string|max:255',
             'descripcion'      => 'nullable|string',
             'comision'         => 'sometimes|numeric|min:0',
-            'recargo'          => 'sometimes|numeric|min:0', // 👈 Agregado
+            'recargo'          => 'sometimes|numeric|min:0',
             'dias_vencimiento' => 'sometimes|integer|min:1',
             'activo'           => 'sometimes|boolean',
         ]);
@@ -55,7 +54,7 @@ class TipoReporteController extends Controller
         $tipo->nombre           = $request->nombre           ?? $tipo->nombre;
         $tipo->descripcion      = $request->descripcion      ?? $tipo->descripcion;
         $tipo->comision         = $request->comision         ?? $tipo->comision;
-        $tipo->recargo          = $request->recargo          ?? $tipo->recargo; // 👈 Agregado
+        $tipo->recargo          = $request->recargo          ?? $tipo->recargo;
         $tipo->dias_vencimiento = $request->dias_vencimiento ?? $tipo->dias_vencimiento;
         $tipo->activo           = $request->activo           ?? $tipo->activo;
         $tipo->save();

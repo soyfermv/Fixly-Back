@@ -73,7 +73,6 @@ class AuthController extends Controller
             return response()->json(['message' => 'Debes verificar tu correo antes de iniciar sesión'], 403);
         }
 
-        // Trae el fraccionamiento del usuario
         $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);
 
         $token = $usuario->createToken('auth_token')->plainTextToken;

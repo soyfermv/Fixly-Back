@@ -6,8 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 
 class Reporte extends Model
 {
-    protected $table = 'reportes';
-
     protected $fillable = [
         'id_usuario',
         'id_fraccionamiento',
@@ -47,14 +45,14 @@ class Reporte extends Model
         return $this->belongsTo(Usuario::class, 'id_usuario');
     }
 
-    public function fraccionamiento()
-    {
-        return $this->belongsTo(Fraccionamiento::class, 'id_fraccionamiento');
-    }
-
     public function lote()
     {
         return $this->belongsTo(Lote::class, 'id_lote');
+    }
+
+    public function tipoReporte()
+    {
+        return $this->belongsTo(TipoReporte::class, 'id_tipo_reporte');
     }
 
     /**

@@ -13,6 +13,7 @@ class CargoController extends Controller
         $cargos = Cargo::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago'])
             ->get();
+
         return response()->json($cargos);
     }
 
@@ -41,6 +42,7 @@ class CargoController extends Controller
 
         $cargo->save();
 
+        // 🔥 IMPORTANTE: recargar relaciones
         $cargo->load(['conceptoPago', 'lote']);
 
         $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
@@ -57,6 +59,7 @@ class CargoController extends Controller
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago'])
             ->firstOrFail();
+
         return response()->json($cargo);
     }
 
@@ -113,6 +116,7 @@ class CargoController extends Controller
         Bitacora::registrar(3, "Se eliminó el cargo de '{$concepto}' por $ {$cargo->monto} del lote {$lote}");
         
         $cargo->delete();
+
         return response()->json(['message' => 'Cargo eliminado correctamente']);
     }
 }

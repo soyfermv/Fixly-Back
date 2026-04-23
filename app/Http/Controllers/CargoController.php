@@ -88,12 +88,12 @@ class CargoController extends Controller
             'estatus'
         ]);
 
-        // 🚨 Evitar enviar 0 en FK (rompe relación)
+        //  Evitar enviar 0 en FK (rompe relación)
         if (isset($data['id_concepto_pago']) && $data['id_concepto_pago'] == 0) {
             unset($data['id_concepto_pago']);
         }
 
-        // 🚨 Limpiar valores vacíos
+        //  Limpiar valores vacíos
         $data = array_filter($data, function ($value) {
             return $value !== '' && $value !== null;
         });

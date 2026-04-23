@@ -51,7 +51,9 @@ class ReporteController extends Controller
 
         $reporte->save();
 
+        // Si ya nace resuelto → genera cargo
         if (strtolower($reporte->estatus) === 'resuelto') {
+            \Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
             $this->generarCargoComision($reporte);
         }
 
@@ -117,6 +119,7 @@ class ReporteController extends Controller
 
         $reporte->save();
 
+        // Si cambia a resuelto → generar cargo
         if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
             $this->generarCargoComision($reporte);
         }
@@ -152,6 +155,7 @@ class ReporteController extends Controller
 
     private function generarCargoComision(Reporte $reporte): void
     {
+        // 🔎 Obtener tipo de reporte directamente
         $tipo = DB::table('tipo_reporte')
             ->where('id', $reporte->id_tipo_reporte)
             ->first();
@@ -165,18 +169,25 @@ class ReporteController extends Controller
         $cargo->id_usuario         = $reporte->id_usuario;
         $cargo->id_lote            = $reporte->id_lote;
         $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago   = null;
+        $cargo->id_concepto_pago   = null; 
         $cargo->origen             = 'reporte';
-        $cargo->monto              = (float) $tipo->comision;
-        $cargo->monto_recargo      = (float) $tipo->recargo;
-        $cargo->fecha_emision      = now();
+
+        //  Montos
+        $cargo->monto         = (float) $tipo->comision;
+        $cargo->monto_recargo = (float) $tipo->recargo;
+
+        $cargo->fecha_emision = now();
+
+        //  Vencimiento dinámico
         $dias = (int) ($tipo->dias_vencimiento ?? 15);
-        $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
-        $cargo->estatus            = 'pendiente';
-        $cargo->activo             = true;
+        $cargo->fecha_vencimiento = now()->addDays($dias)->toDateString();
+
+        $cargo->estatus = 'pendiente';
+        $cargo->activo  = true;
+
         $cargo->save();
 
-        \Log::info("Cargo de reporte generado automáticamente - Reporte: {$reporte->id}");
+        \Log::info("Cargo generado - Reporte {$reporte->id} - Monto: {$cargo->monto}");
     }
 
     public function reportesPorLote($id_lote)

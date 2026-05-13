@@ -32,37 +32,37 @@ class ResidenteController extends Controller
     }
 
     public function store(Request $request)
-    {
-        $request->validate([
-            'nombre'           => 'required|string|max:100',
-            'apellido_paterno' => 'nullable|string|max:100',
-            'apellido_materno' => 'nullable|string|max:100',
-            'telefono'         => 'nullable|string|max:20',
-            'email'            => 'required|email|unique:usuarios,email',
-            'password'         => 'required|min:8',
-        ]);
+{
+    $request->validate([
+        'nombre'           => 'required|string|max:100',
+        'apellido_paterno' => 'nullable|string|max:100',
+        'apellido_materno' => 'nullable|string|max:100',
+        'telefono'         => 'nullable|string|max:20',
+        'email'            => 'required|email|unique:usuarios,email',
+        'password'         => 'required|min:8',
+    ]);
 
-        $usuario = new Usuario();
-        $usuario->nombre = $request->nombre;
-        $usuario->apellido_paterno = $request->apellido_paterno;
-        $usuario->apellido_materno = $request->apellido_materno;
-        $usuario->telefono = $request->telefono;
-        $usuario->email = $request->email;
-        $usuario->password = bcrypt($request->password);
-        $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
-        $usuario->id_rol = 2; // Forzado a Residente
-        $usuario->activo = true;
-        $usuario->save();
+    $usuario = new Usuario();
+    $usuario->nombre = $request->nombre;
+    $usuario->apellido_paterno = $request->apellido_paterno;
+    $usuario->apellido_materno = $request->apellido_materno;
+    $usuario->telefono = $request->telefono;
+    $usuario->email = $request->email;
+    $usuario->password = bcrypt($request->password);
+    $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
+    $usuario->id_rol = 2;
+    $usuario->activo = true;
+    $usuario->save();
+    $usuario->markEmailAsVerified(); // <-- agregar
 
-        // 2. Registro de creación
-        $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
-        Bitacora::registrar(1, "Se registró un nuevo residente: {$nombreCompleto}");
+    $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
+    Bitacora::registrar(1, "Se registró un nuevo residente: {$nombreCompleto}");
 
-        return response()->json([
-            'message' => 'Residente creado correctamente',
-            'usuario' => $usuario,
-        ], 201);
-    }
+    return response()->json([
+        'message' => 'Residente creado correctamente',
+        'usuario' => $usuario,
+    ], 201);
+}
 
     public function show($id, Request $request)
     {

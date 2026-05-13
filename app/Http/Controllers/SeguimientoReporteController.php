@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\SeguimientoReporte;
-use Illuminate\Support\Facades\Storage; // 👈 agregado
+use App\Models\Reporte;
+use App\Models\Cargo;
+use App\Models\Bitacora; 
+use Illuminate\Support\Facades\Storage;
 
 class SeguimientoReporteController extends Controller
 {
@@ -24,11 +27,10 @@ class SeguimientoReporteController extends Controller
             'id_reporte' => 'required|exists:reportes,id',
             'comentario' => 'required|string',
             'estatus'    => 'required|in:abierto,en_proceso,resuelto,cerrado,cancelado',
-            'imagen'     => 'nullable|image|max:2048', // 👈 agregado
+            'imagen'     => 'nullable|image|max:2048',
         ]);
 
         $imagenPath = null;
-
         if ($request->hasFile('imagen')) {
             $imagenPath = $request->file('imagen')->store('seguimientos', 'public');
         }
@@ -39,9 +41,43 @@ class SeguimientoReporteController extends Controller
             'id_fraccionamiento'  => $request->user()->id_fraccionamiento ?? null,
             'comentario'          => $request->comentario,
             'estatus'             => $request->estatus,
-            'imagen'              => $imagenPath, // 👈 aquí sí guarda bien
+            'imagen'              => $imagenPath,
             'fecha_actualizacion' => now(),
         ]);
+
+        $reporte = Reporte::findOrFail($request->id_reporte);
+        $estatusAnterior = $reporte->estatus;
+        $reporte->estatus = $request->estatus;
+        $reporte->save();
+
+        if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
+            $reporte->load('tipoReporte');
+
+            if ($reporte->tipoReporte) {
+                $cargo = new Cargo();
+                $cargo->id_usuario         = $reporte->id_usuario;
+                $cargo->id_lote            = $reporte->id_lote;
+                $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
+                $cargo->id_concepto_pago   = 1;
+                $cargo->origen             = 'reporte';
+                $cargo->monto              = (float) $reporte->tipoReporte->comision;
+                $cargo->monto_recargo      = (float) ($reporte->tipoReporte->recargo ?? 0);
+                $cargo->fecha_emision      = now();
+                
+                $dias = (int) ($reporte->tipoReporte->dias_vencimiento ?? 15);
+                $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
+                
+                $cargo->estatus            = 'pendiente';
+                $cargo->activo             = true;
+                $cargo->save();
+
+                Bitacora::registrar(
+                    1,
+                    "Se generó cargo de $ {$cargo->monto} por resolución de reporte: '{$reporte->titulo}'",
+                    $reporte->id_fraccionamiento
+                );
+            }
+        }
 
         return response()->json($seguimiento->load('usuario'), 201);
     }
@@ -57,19 +93,14 @@ class SeguimientoReporteController extends Controller
         $seguimiento = SeguimientoReporte::findOrFail($id);
 
         $request->validate([
-            'imagen' => 'nullable|image|max:2048', // 👈 agregado
+            'imagen' => 'nullable|image|max:2048',
         ]);
 
         $imagenPath = $seguimiento->imagen;
-
         if ($request->hasFile('imagen')) {
-
-            // 🔥 borrar imagen anterior
             if ($seguimiento->imagen) {
                 Storage::disk('public')->delete($seguimiento->imagen);
             }
-
-            // 🔥 guardar nueva
             $imagenPath = $request->file('imagen')->store('seguimientos', 'public');
         }
 
@@ -87,7 +118,6 @@ class SeguimientoReporteController extends Controller
     {
         $seguimiento = SeguimientoReporte::findOrFail($id);
 
-        // 🔥 borrar imagen del storage
         if ($seguimiento->imagen) {
             Storage::disk('public')->delete($seguimiento->imagen);
         }

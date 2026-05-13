@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('planes')) {
             Schema::create('planes', function (Blueprint $table) {
                 $table->id();
                 $table->string('nombre');                    // "Free", "Basic", "Pro"
@@ -21,7 +22,7 @@ return new class extends Migration
                 $table->boolean('activo')->default(true);
                 $table->timestamps();
             });
-        
+        }
     }
 
     /**

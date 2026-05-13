@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Aviso;
-use App\Models\Bitacora; // 1. Importamos el modelo
+use App\Models\Bitacora;
 
 class AvisoController extends Controller
 {
@@ -36,7 +36,6 @@ class AvisoController extends Controller
         $aviso->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $aviso->save();
 
-        // 2. Registro de creación
         Bitacora::registrar(1, "Se publicó un nuevo aviso: {$aviso->titulo}");
 
         return response()->json([
@@ -86,7 +85,6 @@ class AvisoController extends Controller
         $aviso->activo           = $request->activo           ?? $aviso->activo;
         $aviso->save();
 
-        // 3. Registro de edición
         Bitacora::registrar(2, "Se actualizaron los datos del aviso: {$aviso->titulo}");
 
         return response()->json([
@@ -105,7 +103,6 @@ class AvisoController extends Controller
             return response()->json(['message' => 'Aviso no encontrado'], 404);
         }
 
-        // 4. Registro de eliminación (antes de borrar para tener el título)
         Bitacora::registrar(3, "Se eliminó el aviso permanentemente: {$aviso->titulo}");
 
         $aviso->delete();

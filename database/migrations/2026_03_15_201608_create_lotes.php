@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('lotes')) {
         Schema::create('lotes', function (Blueprint $table) {
             $table->id();
 
@@ -30,6 +31,7 @@ return new class extends Migration
 
             $table->timestamps();
         });
+        }
     }
 
     /**

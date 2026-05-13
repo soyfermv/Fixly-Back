@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('bitacora')) {
         Schema::create('bitacora', function (Blueprint $table) {
             $table->id();
 
@@ -20,16 +21,14 @@ return new class extends Migration
             $table->foreignId('id_fraccionamiento')
                 ->constrained('fraccionamientos')
                 ->cascadeOnDelete();
-            $table->foreignId('id_accion')
-                ->constrained('acciones')
-                ->cascadeOnDelete();
 
-            $table->text('descripcion')->nullable(); // detalle de lo que hizo
-            // $table->string('ip')->nullable();        // ip desde donde lo hizo
+            $table->text('descripcion')->nullable();
+            // $table->string('ip')->nullable();
             $table->datetime('fecha')->useCurrent();
 
             $table->timestamps();
         });
+        }
     }
 
     /**

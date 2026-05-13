@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('avisos')) {
         Schema::create('avisos', function (Blueprint $table) {
             $table->id();
 
@@ -34,6 +35,7 @@ return new class extends Migration
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+        }
     }
 
     /**

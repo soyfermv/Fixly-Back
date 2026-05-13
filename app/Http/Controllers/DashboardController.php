@@ -118,4 +118,11 @@ class DashboardController extends Controller
 
         return $meses[$mes] ?? '';
     }
+     //obtener token de mapbox para el cliente
+    public function getClientConfig()
+    {
+        return response()->json([
+            'mapbox_token' => env('MAPBOX_TOKEN'),
+        ]);
+    }
 }

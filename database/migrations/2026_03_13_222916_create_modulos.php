@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('modulos')) {
         Schema::create('modulos', function (Blueprint $table) {
             $table->id();
             $table->string('nombre');
@@ -18,6 +19,7 @@ return new class extends Migration
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+        }
     }
 
     /**

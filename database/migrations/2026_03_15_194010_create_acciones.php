@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('acciones')) {
         Schema::create('acciones', function (Blueprint $table) {
             $table->id();
             $table->string('nombre');
@@ -20,6 +21,7 @@ return new class extends Migration
                 ->cascadeOnDelete();
             $table->timestamps();
         });
+        }
     }
 
     /**

@@ -55,5 +55,4 @@ class Pago extends Model
             'id_concepto_pago'
         );
     }
-
 }

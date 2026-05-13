@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('roles_permisos')) {
         Schema::create('roles_permisos', function (Blueprint $table) {
                     $table->id();
                     $table->foreignId('id_rol')
@@ -21,6 +22,7 @@ return new class extends Migration
                         ->cascadeOnDelete();
                     $table->timestamps();
                 });
+        }
     }
 
     /**

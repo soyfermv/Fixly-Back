@@ -11,12 +11,14 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('tipos_residente')) {
         Schema::create('tipos_residente', function (Blueprint $table) {
             $table->id();
             $table->string('nombre');
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+        }
     }
 
     /**

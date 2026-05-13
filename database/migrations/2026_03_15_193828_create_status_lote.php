@@ -11,11 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('status_lote')) {
         Schema::create('status_lote', function (Blueprint $table) {
             $table->id();
             $table->string('nombre');
             $table->timestamps();
         });
+        }
     }
 
     /**

@@ -193,12 +193,19 @@ Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
 });
 
 // Dashboard
-Route::get('/dashboard/{anio}', [DashboardController::class, 'dashboard']);
+Route::prefix('dashboard')->middleware('auth:sanctum')->group(function () {
+    Route::get('/{anio}', [DashboardController::class, 'dashboard']);
+});
 
 // Bitácora
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bitacoras', [BitacoraController::class, 'index']);
 });
+//mapeo 
+Route::prefix('config')->middleware('auth:sanctum')->group(function () {
+    Route::get('/client', [DashboardController::class, 'getClientConfig']);
+});
+
 
 // Ruta para disparar cargos asignados en conceptos de pago
 Route::get('/disparar-cargos-test', function () {

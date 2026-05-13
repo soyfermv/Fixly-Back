@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('lotes_usuarios')) {
         Schema::create('lotes_usuarios', function (Blueprint $table) {
             $table->id();
 
@@ -26,6 +27,7 @@ return new class extends Migration
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+        }
     }
 
     /**

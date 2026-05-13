@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('reportes')) {
         Schema::create('reportes', function (Blueprint $table) {
             $table->id();
 
@@ -40,6 +41,7 @@ return new class extends Migration
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+        }
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\Cargo;
 use App\Models\Lote;
 use App\Models\Bitacora;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class CargoService
 {
@@ -52,4 +53,29 @@ class CargoService
             $lote->conceptos()->updateExistingPivot($concepto->id, ['activo' => false]);
         }
     }
+    // En app/Services/CargoService.php
+
+    public function calcularAdeudo(Lote $lote): array
+    {
+        $totalCargos = $lote->cargos()
+            ->where('activo', 1)
+            ->sum('monto');
+
+        $totalPagos = DB::table('pagos')
+            ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
+            ->where('cargos.id_lote', $lote->id)
+            ->where('pagos.activo', 1)
+            ->whereIn('pagos.estatus', ['pagado', 'pendiente', 'vencido'])
+            ->sum('pagos.monto');
+
+        $saldo = $totalCargos - $totalPagos;
+
+        return [
+            'total_cargos'    => $totalCargos,
+            'total_pagos'     => $totalPagos,
+            'saldo_pendiente' => $saldo,
+            'tiene_adeudo'    => $saldo > 0,
+        ];
+    }
+
 }

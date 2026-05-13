@@ -11,6 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('seguimiento_reporte')) {
         Schema::create('seguimiento_reporte', function (Blueprint $table) {
             $table->id();
 
@@ -37,6 +38,7 @@ return new class extends Migration
 
             $table->timestamps();
         });
+        }
     }
 
     /**

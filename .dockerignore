@@ -1,0 +1,68 @@
+# Dependencias
+vendor/
+node_modules/
+
+# Archivos de entorno y configuración
+.env
+.env.*
+!.env.example
+
+# Logs
+storage/logs/
+storage/framework/cache/
+storage/framework/sessions/
+storage/framework/testing/
+storage/framework/views/
+*.log
+
+# Cache
+bootstrap/cache/
+.phpunit.cache/
+.vite
+
+# Git y control de versiones
+.git/
+.gitignore
+.gitattributes
+
+# IDEs y editores
+.vscode/
+.idea/
+*.sublime-*
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Tests y documentación
+tests/
+docs/
+*.md
+!.env.example
+
+# Docker
+docker-compose.yml
+Dockerfile
+.dockerignore
+
+# Backups y temporales
+*.sql
+*.sqlite
+*.tar.gz
+*.zip
+tmp/
+temp/
+
+# Node
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# PHP
+.phpunit.result.cache
+*.cache
+
+# CI/CD
+.github/
+.gitlab/
+.woodpecker/

@@ -11,16 +11,18 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasTable('lote_concepto')) {
         Schema::create('lote_concepto', function (Blueprint $table) {
             $table->id();
             // Relación con el lote
-            $table->foreignId('id_lote')->constrained('lotes')->onDelete('cascade');
+            $table->foreignId('id_lote')->references('id')->on('lotes')->onDelete('cascade');
             // Relación con el concepto de pago (Mantenimiento, Agua, etc.)
-            $table->foreignId('id_concepto_pago')->constrained('concepto_pago')->onDelete('cascade');
+            $table->foreignId('id_concepto_pago')->references('id')->on('concepto_pago')->onDelete('cascade');
             
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });
+    }
     }
 
     /**

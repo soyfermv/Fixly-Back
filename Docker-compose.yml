@@ -1,0 +1,101 @@
+
+services:
+  backend:
+    image: fernandovadillo/fixly-backend:latest
+    container_name: fixly-backend
+    restart: unless-stopped
+    ports:
+      - "8000:80"              # Mapea puerto 80 del contenedor a 8000 en host
+      - "9003:9003"            # Para Xdebug
+    environment:
+      - APP_NAME=Fixly
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - APP_KEY=base64:itlF6NKL58iMFH1bkDCfl9qdKxd2hoOgPIdumtk7v3Q=
+      - APP_URL=http://localhost:8000
+      
+      # Conexión a BD (para conectar a tu contenedor existente)
+      - DB_CONNECTION=mysql
+      - DB_HOST=fixly-db       # Nombre del contenedor de BD
+      - DB_PORT=3306
+      - DB_DATABASE=fixly
+      - DB_USERNAME=f1xlyusr
+      - DB_PASSWORD=F1X!yPasWd.
+      
+      # Xdebug
+      - XDEBUG_MODE=debug
+      - XDEBUG_CONFIG=client_host=host.docker.internal client_port=9003
+
+      # Sesiones y cache
+      - SESSION_DRIVER=database
+      - SESSION_LIFETIME=120
+      - SESSION_ENCRYPT=false
+      - SESSION_PATH=/
+      - SESSION_DOMAIN=localhost
+
+      # Queue y cache
+      - QUEUE_CONNECTION=database
+      - CACHE_STORE=database
+      
+      # Mail (tus credenciales)
+      - MAIL_MAILER=smtp
+      - MAIL_HOST=smtp.gmail.com
+      - MAIL_PORT=587
+      - MAIL_USERNAME=fixlyapp3@gmail.com
+      - MAIL_PASSWORD=idxpcmnnddwuvnht
+      - MAIL_ENCRYPTION=tls
+      - MAIL_FROM_ADDRESS=fixly.app@gmail.com
+      - MAIL_FROM_NAME="Fixly"
+      
+      # Tus tokens
+      - COPOMEX_TOKEN=51d95d9e-9760-4f38-8d25-c2a0200f0033
+      - MAPBOX_TOKEN=pk.eyJ1Ijoic295ZmVybXYiLCJhIjoiY21vNTR3ajE1MW05MTJxb3Q0OGZhajQ3MiJ9.Kcxy7rDxWuYWTeQdMumHkQ
+      
+    volumes:
+      - .:/var/www/html        # Código en vivo (útil para desarrollo)
+      - /var/www/html/vendor   # Excluir vendor del volumen
+      - /var/www/html/node_modules  # Excluir node_modules
+    networks:
+      - fixly-network
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Tu base de datos (si quieres incluirla aquí)
+  db:
+    image: mysql:8.0                    # Imagen oficial de MySQL
+    container_name: fixly-db            # Nombre del contenedor
+    restart: unless-stopped             # Se reinicia automáticamente
+    ports:
+      - "3307:3306"                     # Puerto externo:interno
+    environment:
+      - DB_PORT=3306                    # puerto del contenedor
+      - MYSQL_DATABASE=fixly            # Crea la BD automáticamente
+      - MYSQL_USER=f1xlyusr             # Usuario de la BD
+      - MYSQL_PASSWORD=F1X!yPasWd.
+      - MYSQL_ROOT_PASSWORD=F1X!yR0oTPasWd. # Contraseña del root
+    volumes:
+      - mysql_data:/var/lib/mysql       # Persiste los datos
+      # Script de inicialización (tu backup)
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      # Configuración personalizada
+      - ./docker/mysql/my.cnf:/etc/mysql/conf.d/my.cnf
+    healthcheck:                         # Verifica que esté lista
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "f1xlyusr", "-pF1X!yPasWd."]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fixly-network
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  fixly-network:
+    driver: bridge

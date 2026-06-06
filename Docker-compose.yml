@@ -1,7 +1,7 @@
 
 services:
   backend:
-    build: .
+    image: fernandovadillo/fixly-backend:latest
     container_name: fixly-backend
     restart: unless-stopped
     ports:

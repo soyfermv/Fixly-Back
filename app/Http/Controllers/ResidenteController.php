@@ -4,8 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Usuario;
-use App\Models\Bitacora; // 1. Importamos el modelo
+use App\Models\Bitacora;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class ResidenteController extends Controller
 {
@@ -24,6 +25,7 @@ class ResidenteController extends Controller
                     'tipousuario' => $u->rol->nombre ?? 'Residente',
                     'fraccionamiento' => $u->fraccionamiento->nombre,
                     'lote' => '-',
+                    'foto_perfil' => $u->foto_perfil ? asset('storage/' . $u->foto_perfil) : null,
                 ];
             })
             ->values();
@@ -32,37 +34,43 @@ class ResidenteController extends Controller
     }
 
     public function store(Request $request)
-{
-    $request->validate([
-        'nombre'           => 'required|string|max:100',
-        'apellido_paterno' => 'nullable|string|max:100',
-        'apellido_materno' => 'nullable|string|max:100',
-        'telefono'         => 'nullable|string|max:20',
-        'email'            => 'required|email|unique:usuarios,email',
-        'password'         => 'required|min:8',
-    ]);
+    {
+        $request->validate([
+            'nombre'           => 'required|string|max:100',
+            'apellido_paterno' => 'nullable|string|max:100',
+            'apellido_materno' => 'nullable|string|max:100',
+            'telefono'         => 'nullable|string|max:20',
+            'email'            => 'required|email|unique:usuarios,email',
+            'password'         => 'required|min:8',
+            'foto_perfil'      => 'nullable|image|max:2048',
+        ]);
 
-    $usuario = new Usuario();
-    $usuario->nombre = $request->nombre;
-    $usuario->apellido_paterno = $request->apellido_paterno;
-    $usuario->apellido_materno = $request->apellido_materno;
-    $usuario->telefono = $request->telefono;
-    $usuario->email = $request->email;
-    $usuario->password = bcrypt($request->password);
-    $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
-    $usuario->id_rol = 2;
-    $usuario->activo = true;
-    $usuario->save();
-    $usuario->markEmailAsVerified(); // <-- agregar
+        $usuario = new Usuario();
+        $usuario->nombre = $request->nombre;
+        $usuario->apellido_paterno = $request->apellido_paterno;
+        $usuario->apellido_materno = $request->apellido_materno;
+        $usuario->telefono = $request->telefono;
+        $usuario->email = $request->email;
+        $usuario->password = bcrypt($request->password);
+        $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
+        $usuario->id_rol = 2;
+        $usuario->activo = true;
 
-    $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
-    Bitacora::registrar(1, "Se registró un nuevo residente: {$nombreCompleto}");
+        if ($request->hasFile('foto_perfil')) {
+            $usuario->foto_perfil = $request->file('foto_perfil')->store('residentes', 'public');
+        }
 
-    return response()->json([
-        'message' => 'Residente creado correctamente',
-        'usuario' => $usuario,
-    ], 201);
-}
+        $usuario->save();
+        $usuario->markEmailAsVerified();
+
+        $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
+        Bitacora::registrar(1, "Se registró un nuevo residente: {$nombreCompleto}");
+
+        return response()->json([
+            'message' => 'Residente creado correctamente',
+            'usuario' => $usuario,
+        ], 201);
+    }
 
     public function show($id, Request $request)
     {
@@ -98,6 +106,7 @@ class ResidenteController extends Controller
             'email'            => 'sometimes|email|unique:usuarios,email,' . $id,
             'password'         => 'sometimes|min:8',
             'activo'           => 'sometimes|boolean',
+            'foto_perfil'      => 'nullable|image|max:2048',
         ]);
 
         $usuario->nombre = $request->nombre ?? $usuario->nombre;
@@ -111,9 +120,15 @@ class ResidenteController extends Controller
             $usuario->password = bcrypt($request->password);
         }
 
+        if ($request->hasFile('foto_perfil')) {
+            if ($usuario->foto_perfil) {
+                Storage::disk('public')->delete($usuario->foto_perfil);
+            }
+            $usuario->foto_perfil = $request->file('foto_perfil')->store('residentes', 'public');
+        }
+
         $usuario->save();
 
-        // 3. Registro de edición
         $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
         Bitacora::registrar(2, "Se actualizaron los datos del residente: {$nombreCompleto}");
 
@@ -138,7 +153,10 @@ class ResidenteController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
-        // 4. Registro de eliminación (antes del delete)
+        if ($usuario->foto_perfil) {
+            Storage::disk('public')->delete($usuario->foto_perfil);
+        }
+
         $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");
         Bitacora::registrar(3, "Se eliminó al residente: {$nombreCompleto}");
 

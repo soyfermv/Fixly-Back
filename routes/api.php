@@ -23,7 +23,9 @@ use App\Http\Controllers\CargoController;
 use App\Http\Controllers\ConceptoPagoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BitacoraController;
-use App\Http\Controllers\TipoReporteController; // 🚀 Inyectado de V2
+use App\Http\Controllers\TipoReporteController;
+use App\Http\Controllers\PerfilController;
+
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -206,9 +208,14 @@ Route::prefix('config')->middleware('auth:sanctum')->group(function () {
     Route::get('/client', [DashboardController::class, 'getClientConfig']);
 });
 
+// Perfil del usuario logueado
+Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [PerfilController::class, 'show']);
+    Route::post('/', [PerfilController::class, 'update']);
+});
 
 // Ruta para disparar cargos asignados en conceptos de pago
 Route::get('/disparar-cargos-test', function () {
     \App\Jobs\GenerarCargosRecurrentes::dispatch();
-    return "🚀 Job disparado. Revisa la tabla de cargos en un momento.";
+    return "Job disparado. Revisa la tabla de cargos en un momento.";
 });

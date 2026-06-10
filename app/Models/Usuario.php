@@ -21,6 +21,7 @@ protected $table = 'usuarios';
         'email',
         'password',
         'activo',
+        'foto_perfil',
     ];
 
     protected $hidden = [

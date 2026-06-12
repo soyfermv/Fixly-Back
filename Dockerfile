@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y \
     libxml2-dev \
     libzip-dev \
     libicu-dev \
+    libpq-dev \
     zip \
     unzip \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
@@ -28,7 +29,7 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
  
 # Instalamos las extensiones de PHP
-RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip intl
+RUN docker-php-ext-install pdo_mysql pdo_pgsql mbstring exif pcntl bcmath gd zip intl
  
 # Instalamos y configuramos Xdebug
 RUN pecl install xdebug \

@@ -219,3 +219,5 @@ Route::get('/disparar-cargos-test', function () {
     \App\Jobs\GenerarCargosRecurrentes::dispatch();
     return "Job disparado. Revisa la tabla de cargos en un momento.";
 });
+//subir imagen del plano del fraccionamiento
+Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');

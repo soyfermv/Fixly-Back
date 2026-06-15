@@ -227,3 +227,5 @@ Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::patch('{id}/leer',        [NotificacionController::class, 'marcarLeida']);
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
+//subir imagen del plano del fraccionamiento
+Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');

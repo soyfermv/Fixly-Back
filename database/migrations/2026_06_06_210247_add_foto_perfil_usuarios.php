@@ -8,9 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+    if (!Schema::hasColumn('usuarios', 'foto_perfil')) {
         Schema::table('usuarios', function (Blueprint $table) {
             $table->string('foto_perfil')->nullable()->after('email');
         });
+        }
     }
 
     public function down(): void

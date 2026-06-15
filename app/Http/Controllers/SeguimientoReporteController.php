@@ -6,7 +6,8 @@ use Illuminate\Http\Request;
 use App\Models\SeguimientoReporte;
 use App\Models\Reporte;
 use App\Models\Cargo;
-use App\Models\Bitacora; 
+use App\Models\Bitacora;
+use App\Models\Notificacion;
 use Illuminate\Support\Facades\Storage;
 
 class SeguimientoReporteController extends Controller
@@ -49,6 +50,11 @@ class SeguimientoReporteController extends Controller
         $estatusAnterior = $reporte->estatus;
         $reporte->estatus = $request->estatus;
         $reporte->save();
+        Notificacion::crearDeReporte(
+            idUsuario: $reporte->id_usuario,
+            tituloReporte: $reporte->titulo,
+            estadoNuevo: $request->estatus
+        );
 
         if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
             $reporte->load('tipoReporte');
@@ -63,10 +69,10 @@ class SeguimientoReporteController extends Controller
                 $cargo->monto              = (float) $reporte->tipoReporte->comision;
                 $cargo->monto_recargo      = (float) ($reporte->tipoReporte->recargo ?? 0);
                 $cargo->fecha_emision      = now();
-                
+
                 $dias = (int) ($reporte->tipoReporte->dias_vencimiento ?? 15);
                 $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
-                
+
                 $cargo->estatus            = 'pendiente';
                 $cargo->activo             = true;
                 $cargo->save();

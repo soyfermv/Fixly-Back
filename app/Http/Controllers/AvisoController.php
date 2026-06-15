@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Aviso;
+use App\Models\Notificacion;
 use App\Models\Bitacora;
+use App\Models\Usuario;
 
 class AvisoController extends Controller
 {
@@ -28,13 +30,28 @@ class AvisoController extends Controller
         $aviso = new Aviso();
         $aviso->titulo             = $request->titulo;
         $aviso->descripcion        = $request->descripcion;
-        $aviso->fecha              = now(); 
+        $aviso->fecha              = now();
         $aviso->fecha_expiracion   = $request->fecha_expiracion;
         $aviso->id_rol             = $request->id_rol;
         $aviso->activo             = $request->activo ?? true;
         $aviso->id_usuario         = $request->user()->id;
         $aviso->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $aviso->save();
+
+        // ── Notificar a todos los residentes del fraccionamiento ──────────────
+        $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('id_rol', 2)
+            ->where('activo', 1)
+            ->get();
+
+        foreach ($residentes as $residente) {
+            Notificacion::crearDeAviso(
+                idUsuario:        $residente->id,
+                tituloAviso:      $request->titulo,
+                descripcionAviso: $request->descripcion
+            );
+        }
+        // ─────────────────────────────────────────────────────────────────────
 
         Bitacora::registrar(1, "Se publicó un nuevo aviso: {$aviso->titulo}");
 

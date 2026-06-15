@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\Reporte;
 use App\Models\Cargo;
 use App\Models\Bitacora;
+use App\Models\Notificacion;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 
@@ -50,6 +51,14 @@ class ReporteController extends Controller
         }
 
         $reporte->save();
+
+        // ── Notificar al residente que se registró su reporte ─────────────────
+        Notificacion::crearDeReporte(
+            idUsuario:     $reporte->id_usuario,
+            tituloReporte: $reporte->titulo,
+            estadoNuevo:   $reporte->estatus
+        );
+        // ─────────────────────────────────────────────────────────────────────
 
         // Si ya nace resuelto → genera cargo
         if (strtolower($reporte->estatus) === 'resuelto') {
@@ -155,7 +164,6 @@ class ReporteController extends Controller
 
     private function generarCargoComision(Reporte $reporte): void
     {
-        // 🔎 Obtener tipo de reporte directamente
         $tipo = DB::table('tipo_reporte')
             ->where('id', $reporte->id_tipo_reporte)
             ->first();
@@ -169,22 +177,17 @@ class ReporteController extends Controller
         $cargo->id_usuario         = $reporte->id_usuario;
         $cargo->id_lote            = $reporte->id_lote;
         $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago   = null; 
+        $cargo->id_concepto_pago   = null;
         $cargo->origen             = 'reporte';
+        $cargo->monto              = (float) $tipo->comision;
+        $cargo->monto_recargo      = (float) $tipo->recargo;
+        $cargo->fecha_emision      = now();
 
-        //  Montos
-        $cargo->monto         = (float) $tipo->comision;
-        $cargo->monto_recargo = (float) $tipo->recargo;
-
-        $cargo->fecha_emision = now();
-
-        //  Vencimiento dinámico
         $dias = (int) ($tipo->dias_vencimiento ?? 15);
-        $cargo->fecha_vencimiento = now()->addDays($dias)->toDateString();
+        $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
 
         $cargo->estatus = 'pendiente';
         $cargo->activo  = true;
-
         $cargo->save();
 
         \Log::info("Cargo generado - Reporte {$reporte->id} - Monto: {$cargo->monto}");

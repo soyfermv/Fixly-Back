@@ -25,6 +25,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\TipoReporteController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\NotificacionController;
 
 
 Route::get('/user', function (Request $request) {
@@ -218,6 +219,13 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
 Route::get('/disparar-cargos-test', function () {
     \App\Jobs\GenerarCargosRecurrentes::dispatch();
     return "Job disparado. Revisa la tabla de cargos en un momento.";
+});
+
+//Ruta notificacion para residente 
+Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',                  [NotificacionController::class, 'index']);
+    Route::patch('{id}/leer',        [NotificacionController::class, 'marcarLeida']);
+    Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
 //subir imagen del plano del fraccionamiento
 Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');

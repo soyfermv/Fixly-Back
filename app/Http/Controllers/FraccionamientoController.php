@@ -3,9 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Fraccionamiento;
-use App\Models\Bitacora; // 1. Importamos el modelo
+use App\Models\Bitacora;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class FraccionamientoController extends Controller
 {
@@ -47,6 +48,31 @@ class FraccionamientoController extends Controller
         return response()->json([
             'message'         => 'Fraccionamiento actualizado correctamente',
             'fraccionamiento' => $fraccionamiento,
+        ]);
+    }
+    
+    public function subirPlano(Request $request): JsonResponse
+    {
+        $request->validate([
+            'plano' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ]);
+
+        $usuario = $request->user();
+        $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
+
+        // Eliminar imagen anterior si existe
+        if ($fraccionamiento->plano_imagen && Storage::disk('public')->exists($fraccionamiento->plano_imagen)) {
+            Storage::disk('public')->delete($fraccionamiento->plano_imagen);
+        }
+
+        $path = $request->file('plano')->store('planos', 'public');
+        $fraccionamiento->update(['plano_imagen' => $path]);
+
+        Bitacora::registrar(2, "Se actualizó el plano del fraccionamiento: {$fraccionamiento->nombre}");
+
+        return response()->json([
+            'message'      => 'Plano actualizado correctamente',
+            'plano_imagen' => Storage::url($path),
         ]);
     }
 }

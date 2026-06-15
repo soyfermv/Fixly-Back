@@ -61,9 +61,8 @@ class LoteController extends Controller
                 $cuotaMensual = $lote->conceptos->first()->monto_base ?? 500;
                 $lote->meses_adeudo = $saldoPendiente > 0 ? ceil($saldoPendiente / $cuotaMensual) : 0;
                 $lote->tiene_adeudo = $saldoPendiente > 0;
-                
-                // ─── LIMPIAR RELACIONES QUE NO SE USAN ──────
-                unset($lote->statusLote); // opcional, si no lo usas en el mapa
+
+                $lote->status_lote = $lote->getRelation('statusLote');
                 
                 return $lote;
             });
@@ -82,12 +81,21 @@ class LoteController extends Controller
             'activo'        => 'sometimes|boolean',
         ]);
 
-        // Validar GeoJSON si se envían coordenadas
-        if ($request->coordenadas && !$this->isValidGeoJSON($request->coordenadas)) {
+        if ($request->has('coordenadas') && $request->coordenadas) {
+            $coords = is_string($request->coordenadas) 
+            ? json_decode($request->coordenadas, true) 
+            : $request->coordenadas;
+        
+        // Aceptar formato {x, y} (plano) o GeoJSON
+        $esPlano = isset($coords['x']) && isset($coords['y']);
+        $esGeoJSON = $this->isValidGeoJSON($coords);
+        
+        if (!$esPlano && !$esGeoJSON) {
             return response()->json([
-                'message' => 'El formato de coordenadas GeoJSON es inválido'
+                'message' => 'El formato de coordenadas es inválido'
             ], 422);
         }
+    }
 
         $lote = new Lote();
         $lote->numero = $request->numero;
@@ -204,12 +212,21 @@ class LoteController extends Controller
             'activo'        => 'sometimes|boolean',
         ]);
 
-        // Validar GeoJSON si se envían coordenadas
-        if ($request->has('coordenadas') && $request->coordenadas && !$this->isValidGeoJSON($request->coordenadas)) {
+            if ($request->has('coordenadas') && $request->coordenadas) {
+        $coords = is_string($request->coordenadas) 
+            ? json_decode($request->coordenadas, true) 
+            : $request->coordenadas;
+        
+        // Aceptar formato {x, y} (plano) o GeoJSON
+        $esPlano = isset($coords['x']) && isset($coords['y']);
+        $esGeoJSON = $this->isValidGeoJSON($coords);
+        
+        if (!$esPlano && !$esGeoJSON) {
             return response()->json([
-                'message' => 'El formato de coordenadas GeoJSON es inválido'
+                'message' => 'El formato de coordenadas es inválido'
             ], 422);
         }
+    }
 
         $lote->numero        = $request->numero        ?? $lote->numero;
         $lote->manzana       = $request->manzana       ?? $lote->manzana;

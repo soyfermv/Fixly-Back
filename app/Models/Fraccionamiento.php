@@ -20,6 +20,7 @@ class Fraccionamiento extends Model
         'telefono_contacto',
         'email_contacto',
         'activo',
+        'plano_imagen',
     ];
 
     protected function casts(): array

@@ -9,6 +9,7 @@ use App\Models\Bitacora;
 use App\Models\Notificacion;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ReporteController extends Controller
 {
@@ -53,16 +54,48 @@ class ReporteController extends Controller
         $reporte->save();
 
         // ── Notificar al residente que se registró su reporte ─────────────────
-        Notificacion::crearDeReporte(
-            idUsuario:     $reporte->id_usuario,
-            tituloReporte: $reporte->titulo,
-            estadoNuevo:   $reporte->estatus
-        );
+        $usuarioCreador = $request->user();
+
+        if ($usuarioCreador->id_rol === 2) {
+            // Residente crea el reporte → notificar al residente
+            Notificacion::crearDeReporte(
+                idUsuario:     $reporte->id_usuario,
+                tituloReporte: $reporte->titulo,
+                estadoNuevo:   $reporte->estatus
+            );
+
+            // También notificar al admin del fraccionamiento
+            $admin = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                ->where('id_rol', 1)
+                ->first();
+
+            if ($admin) {
+                Notificacion::crearDeReporteParaAdmin(
+                    idAdmin:         $admin->id,
+                    tituloReporte:   $reporte->titulo,
+                    nombreResidente: $usuarioCreador->nombre . ' ' . $usuarioCreador->apellido_paterno
+                );
+            }
+        } else {
+            // Admin crea el reporte → notificar solo al residente del lote
+            $residente = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                ->where('id_rol', 2)
+                ->whereHas('lotes', fn($q) => $q->where('lotes.id', $reporte->id_lote))
+                ->first();
+
+            if ($residente) {
+                Notificacion::crearDeReporte(
+                    idUsuario:     $residente->id,
+                    tituloReporte: $reporte->titulo,
+                    estadoNuevo:   $reporte->estatus
+                );
+            }
+        }
         // ─────────────────────────────────────────────────────────────────────
 
         // Si ya nace resuelto → genera cargo
         if (strtolower($reporte->estatus) === 'resuelto') {
-            \Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
+            Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
             $this->generarCargoComision($reporte);
         }
 

@@ -19,6 +19,7 @@ class Fraccionamiento extends Model
         'num_exterior',
         'telefono_contacto',
         'email_contacto',
+        'telefono_emergencia',
         'activo',
         'plano_imagen',
     ];

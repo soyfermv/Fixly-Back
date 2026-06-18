@@ -49,7 +49,12 @@ class CargoController extends Controller
         $lote     = $cargo->lote?->numero ?? 'N/A';
 
         Bitacora::registrar(1, "Se generó un cargo de $ {$cargo->monto} por concepto de '{$concepto}' al lote {$lote}");
-
+        // Notificar al residente del lote
+        \App\Models\Notificacion::crearDePago(
+            idUsuario: $cargo->id_usuario,
+            concepto:  $concepto,
+            monto:     (float) $cargo->monto
+        );
         return response()->json(['message' => 'Cargo generado correctamente', 'cargo' => $cargo], 201);
     }
 

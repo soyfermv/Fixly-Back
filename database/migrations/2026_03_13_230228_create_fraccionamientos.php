@@ -32,6 +32,7 @@ return new class extends Migration
 
             // contacto
             $table->string('telefono_contacto')->nullable();
+             $table->string('telefono_emergencia')->nullable();
             $table->string('email_contacto')->nullable();
 
             // sistema

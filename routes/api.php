@@ -26,6 +26,7 @@ use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\TipoReporteController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\NotificacionController;
+use  App\Http\Controllers\AlertaPanicoController;
 
 
 Route::get('/user', function (Request $request) {
@@ -229,3 +230,10 @@ Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
 });
 //subir imagen del plano del fraccionamiento
 Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');
+
+// Alerta de boton de panico
+Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
+    Route::get('/',                  [AlertaPanicoController::class, 'index']);
+    Route::post('/',                 [AlertaPanicoController::class, 'store']);
+    Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
+});

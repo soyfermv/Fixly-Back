@@ -9,7 +9,6 @@ use Database\Seeders\SeedPermisos;
 use Database\Seeders\TipoResidenteSeeder;
 use Database\Seeders\EstatusLoteSeeder;
 use Database\Seeders\SeederModulos;
-use Database\Seeders\PlanesSeeder;
 use Database\Seeders\TipoReporteSeeder;
 
 
@@ -28,7 +27,7 @@ class DatabaseSeeder extends Seeder
             SeedRoles::class,
             SeederModulos::class,
             SeedPermisos::class,
-            PlanesSeeder::class,
+            PlanFeaturesSeeder::class,
             TipoResidenteSeeder::class,
             EstatusLoteSeeder::class,
             TipoReporteSeeder::class,

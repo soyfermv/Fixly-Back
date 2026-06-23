@@ -5,12 +5,13 @@ namespace App\Providers;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\ServiceProvider;
+use App\Services\PlanService;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+            $this->app->singleton(PlanService::class);
     }
 
     public function boot(): void

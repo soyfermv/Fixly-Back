@@ -38,7 +38,7 @@ class AuthController extends Controller
 
             DB::commit();
 
-            event(new Registered($usuario));
+            //event(new Registered($usuario));
 
             $token = $usuario->createToken('auth_token')->plainTextToken;
             $fraccionamiento->load('plan.features.feature');
@@ -81,11 +81,11 @@ class AuthController extends Controller
             return response()->json(['message' => 'Credenciales incorrectas'], 401);
         }
 
-        if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {
-            return response()->json([
-                'message' => 'Debes verificar tu correo antes de iniciar sesión'
-            ], 403);
-        }
+        //if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {
+        //    return response()->json([
+        //        'message' => 'Debes verificar tu correo antes de iniciar sesión'
+        //    ], 403);
+        //}
 
         $fraccionamiento = Fraccionamiento::with(['plan.features.feature'])->find($usuario->id_fraccionamiento);
 

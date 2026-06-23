@@ -10,9 +10,10 @@ class TipoReporteSeeder extends Seeder
     public function run(): void
     {
         // Desactivar verificación de llaves foráneas
-        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
-        DB::table('tipo_reporte')->truncate();
-        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        //DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        //DB::table('tipo_reporte')->truncate();
+        //DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        DB::statement('TRUNCATE TABLE tipo_reporte RESTART IDENTITY CASCADE;');
 
         $tipos = [
             ['nombre' => 'Plomería menor',    'descripcion' => 'Grifo, fuga pequeña',       'comision' => 100.00, 'recargo' => 20.00, 'dias_vencimiento' => 10],

@@ -10,6 +10,7 @@ class Plan extends Model
 
     protected $fillable = [
         'nombre',
+        'slug',
         'descripcion',
         'precio',
         'max_lotes',
@@ -27,6 +28,12 @@ class Plan extends Model
         ];
     }
 
+    public function features()
+    {
+        return $this->hasMany(PlanFeature::class, 'id_plan');
+    }
+
+    
     public function modulos()
     {
         return $this->belongsToMany(
@@ -34,7 +41,7 @@ class Plan extends Model
             'plan_modulo',
             'id_plan',
             'id_modulo'
-        );
+        )->withPivot('value');  // agregar withPivot
     }
 
     public function fraccionamientos()

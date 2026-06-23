@@ -21,6 +21,7 @@ class AuthController extends Controller
             $fraccionamiento = new Fraccionamiento();
             $fraccionamiento->nombre = $request->nombre_fraccionamiento;
             $fraccionamiento->activo = true;
+            $fraccionamiento->id_plan = 1; // Plan Gratis por defecto
             $fraccionamiento->save();
 
             $usuario = new Usuario();
@@ -40,13 +41,24 @@ class AuthController extends Controller
             event(new Registered($usuario));
 
             $token = $usuario->createToken('auth_token')->plainTextToken;
+            $fraccionamiento->load('plan.features.feature');
 
             return response()->json([
-                'message'         => 'Registro exitoso. Revisa tu correo para verificar tu cuenta.',
-                'token'           => $token,
-                'usuario'         => $usuario,
-                'fraccionamiento' => $fraccionamiento,
-            ], 201);
+            'message'         => 'Registro exitoso',
+            'token'           => $token,
+            'usuario'         => $usuario,
+            'fraccionamiento' => $fraccionamiento,
+            'lote' => null,
+            'plan'            => [
+                'nombre'   => $fraccionamiento->plan->nombre,
+                'slug'     => $fraccionamiento->plan->slug,
+                'features' => $fraccionamiento->plan
+                    ->features
+                    ->mapWithKeys(fn($pf) => [
+                        $pf->feature->key => $pf->value
+                    ]),
+            ],
+        ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
@@ -75,7 +87,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $fraccionamiento = Fraccionamiento::find($usuario->id_fraccionamiento);
+        $fraccionamiento = Fraccionamiento::with(['plan.features.feature'])->find($usuario->id_fraccionamiento);
 
         $lote = DB::table('lotes_usuarios')
             ->where('id_usuario', $usuario->id)
@@ -90,6 +102,15 @@ class AuthController extends Controller
             'usuario'         => $usuario,
             'fraccionamiento' => $fraccionamiento,
             'lote'            => $lote,
+            'plan'            => [
+                'nombre'   => $fraccionamiento->plan->nombre,
+                'slug'     => $fraccionamiento->plan->slug,
+                'features' => $fraccionamiento->plan
+                    ->features
+                    ->mapWithKeys(fn($pf) => [
+                        $pf->feature->key => $pf->value
+                    ]),
+            ],
         ]);
     }
 

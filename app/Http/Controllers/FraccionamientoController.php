@@ -32,6 +32,7 @@ class FraccionamientoController extends Controller
             'codigo_postal'      => 'nullable|string|max:10',
             'telefono_contacto'  => 'nullable|string',
             'email_contacto'     => 'nullable|email',
+            'telefono_emergencia'   => 'nullable|string|max:15',
             'id_plan'            => 'nullable|integer',
             'activo'             => 'nullable|boolean',
         ]);

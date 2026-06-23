@@ -12,8 +12,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->use([
+        \Illuminate\Http\Middleware\HandleCors::class,
+        ]);
         $middleware->redirectGuestsTo(fn() => response()->json(['message' => 'No autenticado'], 401));
-
+      $middleware->alias([                                                          
+        'plan.feature' => \App\Http\Middleware\CheckPlanFeature::class,          // Registrar el middleware con un alias
+        ]);                                                                           
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, $request) {

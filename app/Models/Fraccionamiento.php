@@ -11,6 +11,7 @@ class Fraccionamiento extends Model
     protected $fillable = [
         'nombre',
         'id_plan',
+        'plan_expires_at',
         'codigo_postal',
         'estado',
         'municipio',
@@ -19,6 +20,7 @@ class Fraccionamiento extends Model
         'num_exterior',
         'telefono_contacto',
         'email_contacto',
+        'telefono_emergencia',
         'activo',
         'plano_imagen',
     ];
@@ -27,6 +29,7 @@ class Fraccionamiento extends Model
     {
         return [
             'activo' => 'boolean',
+            'plan_expires_at' => 'datetime',
         ];
     }
 

@@ -87,4 +87,15 @@ class Notificacion extends Model
             'monto_pago'  => $monto,
         ]);
     }
+    public static function crearDeReporteParaAdmin(int $idAdmin, string $tituloReporte, string $nombreResidente): self
+    {
+        return self::create([
+            'id_usuario'     => $idAdmin,
+            'tipo'           => 'reporte',
+            'titulo'         => 'Nuevo reporte recibido',
+            'descripcion'    => "Se registró un nuevo reporte: \"{$tituloReporte}\" por {$nombreResidente}.",
+            'leida'          => false,
+            'estado_reporte' => 'abierto',
+        ]);
+    }
 }

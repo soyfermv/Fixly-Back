@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ConceptoPago;
 use App\Models\Bitacora;
+use App\Models\Cargo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -122,9 +123,56 @@ class ConceptoPagoController extends Controller
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->firstOrFail();
 
-        $concepto->lotes()->sync($request->lotes);
+        $idFraccionamiento = $concepto->id_fraccionamiento;
 
-        Bitacora::registrar(2, "Se actualizó la asignación de lotes para el concepto: '{$concepto->nombre}'");
+        // 1. Validamos que todos los lotes seleccionados tengan al menos un usuario en la intermedia
+        if (strtolower($concepto->periodicidad) === 'unico') {
+            foreach ($request->lotes as $loteId) {
+                $lote = \App\Models\Lote::find($loteId);
+                
+                // Buscamos el primer usuario asignado a este lote en la tabla intermedia
+                $relacion = DB::table('lotes_usuarios')->where('id_lote', $loteId)->first();
+                
+                if (!$relacion) {
+                    return response()->json([
+                        'error' => "El Lote {$lote->numero} no tiene ningún residente asignado en la tabla 'lotes_usuarios'. No se puede generar el cargo."
+                    ], 422);
+                }
+            }
+        }
+
+        // 2. Procesamos la transacción condicional
+        DB::transaction(function () use ($concepto, $request, $idFraccionamiento) {
+            
+            if (strtolower($concepto->periodicidad) === 'unico') {
+                // 🚀 PARA CARGO ÚNICO (Se eliminó la restricción de duplicados para permitir múltiples cobros del mismo concepto)
+                foreach ($request->lotes as $loteId) {
+                    // Obtenemos el id_usuario directo desde la intermedia lotes_usuarios
+                    $relacion = DB::table('lotes_usuarios')->where('id_lote', $loteId)->first();
+
+                    Cargo::create([
+                        'id_lote'           => $loteId,
+                        'id_concepto_pago'  => $concepto->id,
+                        'id_usuario'        => $relacion->id_usuario,
+                        'id_fraccionamiento'=> $idFraccionamiento,
+                        'monto'             => $concepto->monto_base,
+                        'total_a_pagar'     => $concepto->monto_base,
+                        'estatus'           => 'pendiente',
+                        'fecha_emision'     => now(),
+                        'fecha_vencimiento' => now()->addDays($concepto->dias_gracia ?? 0),
+                    ]);
+                }
+
+                // Desmarcamos inmediatamente los lotes asignados para este concepto
+                $concepto->lotes()->detach();
+
+            } else {
+                // ⏳ PARA CARGOS RECURRENTES (Mensual, Anual, etc.)
+                $concepto->lotes()->sync($request->lotes);
+            }
+        });
+
+        Bitacora::registrar(2, "Se actualizó la asignación de lotes y emisión de cargos para el concepto: '{$concepto->nombre}'");
 
         return response()->json([
             'message' => 'Asignación de lotes actualizada correctamente',

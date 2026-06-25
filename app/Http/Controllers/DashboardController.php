@@ -13,8 +13,7 @@ class DashboardController extends Controller
 
             // ─── CARGOS POR MES (incluye recargos) ─────────────────────
             $cargosPorMes = DB::table('cargos')
-                ->selectRaw('MONTH(fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
-                ->whereYear('fecha_emision', $anio)
+                ->selectRaw('EXTRACT(MONTH FROM fecha_emision)::integer as mes_num, SUM(monto + monto_recargo) as total')                ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado')
                 ->groupBy('mes_num')
@@ -23,7 +22,7 @@ class DashboardController extends Controller
 
             // ─── PAGOS POR MES ────────────────────────────────────────
             $pagosPorMes = DB::table('pagos')
-                ->selectRaw('MONTH(fecha_pago) as mes_num, SUM(monto) as total')
+                ->selectRaw('EXTRACT(MONTH FROM fecha_pago)::integer as mes_num, SUM(monto) as total')
                 ->whereYear('fecha_pago', $anio)
                 ->where('estatus', 'pagado')
                 ->groupBy('mes_num')
@@ -45,7 +44,7 @@ class DashboardController extends Controller
 
             // ─── REPORTES POR MES ─────────────────────────────────────
             $reportesRaw = DB::table('reportes')
-                ->selectRaw('MONTH(created_at) as mes_num, COUNT(*) as total')
+                ->selectRaw('EXTRACT(MONTH FROM created_at)::integer as mes_num, COUNT(*) as total')
                 ->whereYear('created_at', $anio)
                 ->groupBy('mes_num')
                 ->get()

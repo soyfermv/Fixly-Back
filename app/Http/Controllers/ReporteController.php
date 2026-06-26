@@ -48,7 +48,8 @@ class ReporteController extends Controller
         $reporte->id_fraccionamiento = $request->user()->id_fraccionamiento;
 
         if ($request->hasFile('imagen')) {
-            $reporte->imagen = $request->file('imagen')->store('reportes', 'public');
+            $cloudinary = new \App\Services\CloudinaryService();
+            $reporte->imagen = $cloudinary->subir($request->file('imagen'), 'reportes');
         }
 
         $reporte->save();
@@ -153,10 +154,11 @@ class ReporteController extends Controller
         $reporte->activo          = $request->activo          ?? $reporte->activo;
 
         if ($request->hasFile('imagen')) {
+            $cloudinary = new \App\Services\CloudinaryService();
             if ($reporte->imagen) {
-                Storage::disk('public')->delete($reporte->imagen);
+                $cloudinary->eliminar($reporte->imagen);
             }
-            $reporte->imagen = $request->file('imagen')->store('reportes', 'public');
+            $reporte->imagen = $cloudinary->subir($request->file('imagen'), 'reportes');
         }
 
         $reporte->save();
@@ -187,7 +189,8 @@ class ReporteController extends Controller
         Bitacora::registrar(3, "Se eliminó el reporte: {$reporte->titulo}");
 
         if ($reporte->imagen) {
-            Storage::disk('public')->delete($reporte->imagen);
+            $cloudinary = new \App\Services\CloudinaryService();
+            $cloudinary->eliminar($reporte->imagen);
         }
 
         $reporte->delete();

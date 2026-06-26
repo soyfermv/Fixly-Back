@@ -33,7 +33,8 @@ class SeguimientoReporteController extends Controller
 
         $imagenPath = null;
         if ($request->hasFile('imagen')) {
-            $imagenPath = $request->file('imagen')->store('seguimientos', 'public');
+            $cloudinary = new \App\Services\CloudinaryService();
+            $imagenPath = $cloudinary->subir($request->file('imagen'), 'seguimientos');
         }
 
         $seguimiento = SeguimientoReporte::create([
@@ -104,10 +105,11 @@ class SeguimientoReporteController extends Controller
 
         $imagenPath = $seguimiento->imagen;
         if ($request->hasFile('imagen')) {
+            $cloudinary = new \App\Services\CloudinaryService();
             if ($seguimiento->imagen) {
-                Storage::disk('public')->delete($seguimiento->imagen);
+                $cloudinary->eliminar($seguimiento->imagen);
             }
-            $imagenPath = $request->file('imagen')->store('seguimientos', 'public');
+            $imagenPath = $cloudinary->subir($request->file('imagen'), 'seguimientos');
         }
 
         $seguimiento->update([
@@ -125,7 +127,8 @@ class SeguimientoReporteController extends Controller
         $seguimiento = SeguimientoReporte::findOrFail($id);
 
         if ($seguimiento->imagen) {
-            Storage::disk('public')->delete($seguimiento->imagen);
+            $cloudinary = new \App\Services\CloudinaryService();
+            $cloudinary->eliminar($seguimiento->imagen);
         }
 
         $seguimiento->delete();

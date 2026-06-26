@@ -84,6 +84,7 @@ public function run(): void
             'boton_panico'        => 'false',
             'soporte_prioritario' => 'false',
             'soporte_continuo'    => 'false',
+            'mapa_lotes'          => 'false',
         ],
         'estandar' => [
             'lotes_max'           => '80',
@@ -98,6 +99,7 @@ public function run(): void
             'boton_panico'        => 'false',
             'soporte_prioritario' => 'true',
             'soporte_continuo'    => 'false',
+            'mapa_lotes'          => 'false',
         ],
         'pro' => [
             'lotes_max'           => '-1',
@@ -112,6 +114,7 @@ public function run(): void
             'boton_panico'        => 'true',
             'soporte_prioritario' => 'true',
             'soporte_continuo'    => 'true',
+            'mapa_lotes'          => 'true',
         ],
     ];
 

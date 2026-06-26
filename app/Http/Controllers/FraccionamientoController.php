@@ -61,19 +61,22 @@ class FraccionamientoController extends Controller
         $usuario = $request->user();
         $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
 
-        // Eliminar imagen anterior si existe
-        if ($fraccionamiento->plano_imagen && Storage::disk('public')->exists($fraccionamiento->plano_imagen)) {
-            Storage::disk('public')->delete($fraccionamiento->plano_imagen);
+        $cloudinary = new \App\Services\CloudinaryService();
+
+        if ($fraccionamiento->plano_imagen) {
+            $cloudinary->eliminar($fraccionamiento->plano_imagen);
         }
 
-        $path = $request->file('plano')->store('planos', 'public');
-        $fraccionamiento->update(['plano_imagen' => $path]);
-
+        $url = $cloudinary->subir($request->file('plano'), 'planos');
         Bitacora::registrar(2, "Se actualizó el plano del fraccionamiento: {$fraccionamiento->nombre}");
+        $fraccionamiento->update(['plano_imagen' => $url]);
 
         return response()->json([
             'message'      => 'Plano actualizado correctamente',
-            'plano_imagen' => Storage::url($path),
+            'plano_imagen' => $url,
         ]);
+
+
+        
     }
 }

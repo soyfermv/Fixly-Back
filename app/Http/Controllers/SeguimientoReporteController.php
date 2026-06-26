@@ -121,7 +121,6 @@ class SeguimientoReporteController extends Controller
 
         return response()->json($seguimiento->load('usuario'));
     }
-
     public function destroy($id)
     {
         $seguimiento = SeguimientoReporte::findOrFail($id);
@@ -132,7 +131,6 @@ class SeguimientoReporteController extends Controller
         }
 
         $seguimiento->delete();
-
         return response()->json(['message' => 'Seguimiento eliminado']);
     }
 }

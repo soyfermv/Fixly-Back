@@ -19,8 +19,7 @@ class PerfilController extends Controller
             'apellido_materno' => $user->apellido_materno,
             'email'            => $user->email,
             'telefono'         => $user->telefono,
-            'foto_perfil'      => $user->foto_perfil ? asset('storage/' . $user->foto_perfil) : null,
-        ]);
+            'foto_perfil' => $user->foto_perfil ?: null,]);
     }
 
     public function update(Request $request)
@@ -48,10 +47,11 @@ class PerfilController extends Controller
         }
 
         if ($request->hasFile('foto_perfil')) {
+            $cloudinary = new \App\Services\CloudinaryService();
             if ($user->foto_perfil) {
-                Storage::disk('public')->delete($user->foto_perfil);
+                $cloudinary->eliminar($user->foto_perfil);
             }
-            $user->foto_perfil = $request->file('foto_perfil')->store('residentes', 'public');
+            $user->foto_perfil = $cloudinary->subir($request->file('foto_perfil'), 'residentes');
         }
 
         $user->save();
@@ -67,7 +67,7 @@ class PerfilController extends Controller
                 'apellido_materno' => $user->apellido_materno,
                 'email'            => $user->email,
                 'telefono'         => $user->telefono,
-                'foto_perfil'      => $user->foto_perfil ? asset('storage/' . $user->foto_perfil) : null,
+                'foto_perfil' => $user->foto_perfil ?: null,
             ]
         ]);
     }

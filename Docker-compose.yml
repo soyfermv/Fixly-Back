@@ -16,7 +16,7 @@ services:
       
       # Conexión a BD (para conectar a tu contenedor existente)
       - DB_CONNECTION=mysql
-      - DB_HOST=fixly-db       # Nombre del contenedor de BD
+      - DB_HOST=fixly-db     # Nombre del contenedor de BD
       - DB_PORT=3306
       - DB_DATABASE=fixly
       - DB_USERNAME=f1xlyusr

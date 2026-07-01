@@ -268,34 +268,9 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
 //Ruta temporal
 Route::get('/run-migrations-xyz', function () {
     try {
-        // 1. Buscamos el plan Pro o el plan más alto (id: 3 según tu respuesta de login anterior)
-        // Vamos a asegurarnos de que el fraccionamiento de tu usuario use ese plan ID 3
-        DB::table('fraccionamientos')
-            ->where('id', 4) // El ID de tu fraccionamiento "Palmeras"
-            ->update(['id_plan' => 3]); // Forzamos el Plan Pro
-
-        // 2. Por si las dudas, aseguramos que las relaciones de características (Plan Features) existan
-        // Si tu lógica requiere vincular los permisos al plan 3, nos aseguramos de que estén activos:
-        $features = DB::table('features')->pluck('id');
-        foreach ($features as $featureId) {
-            $exists = DB::table('plan_features')
-                ->where('id_plan', 3)
-                ->where('id_feature', $featureId)
-                ->exists();
-                
-            if (!$exists) {
-                DB::table('plan_features')->insert([
-                    'id_plan' => 3,
-                    'id_feature' => $featureId,
-                    'activo' => true,
-                    'created_at' => now(),
-                    'updated_at' => now()
-                ]);
-            }
-        }
-
-        return 'Fraccionamiento actualizado al Plan Pro con todas las características activas.';
+        \Illuminate\Support\Facades\Artisan::call('storage:link');
+        return 'Enlace simbólico de almacenamiento creado con éxito.';
     } catch (\Exception $e) {
-        return 'Error al actualizar permisos: ' . $e->getMessage();
+        return 'Error: ' . $e->getMessage();
     }
 });

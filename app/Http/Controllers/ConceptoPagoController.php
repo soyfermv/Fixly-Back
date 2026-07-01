@@ -145,7 +145,7 @@ class ConceptoPagoController extends Controller
         DB::transaction(function () use ($concepto, $request, $idFraccionamiento) {
             
             if (strtolower($concepto->periodicidad) === 'unico') {
-                // 🚀 PARA CARGO ÚNICO (Se eliminó la restricción de duplicados para permitir múltiples cobros del mismo concepto)
+                // PARA CARGO ÚNICO (Se eliminó la restricción de duplicados para permitir múltiples cobros del mismo concepto)
                 foreach ($request->lotes as $loteId) {
                     // Obtenemos el id_usuario directo desde la intermedia lotes_usuarios
                     $relacion = DB::table('lotes_usuarios')->where('id_lote', $loteId)->first();
@@ -167,7 +167,7 @@ class ConceptoPagoController extends Controller
                 $concepto->lotes()->detach();
 
             } else {
-                // ⏳ PARA CARGOS RECURRENTES (Mensual, Anual, etc.)
+                // PARA CARGOS RECURRENTES (Mensual, Anual, etc.)
                 $concepto->lotes()->sync($request->lotes);
             }
         });

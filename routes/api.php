@@ -267,9 +267,9 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
 //Ruta temporal
 Route::get('/run-migrations-xyz', function () {
     try {
-        // Corre las migraciones y los seeders nuevos
-        Artisan::call('migrate --seed');
-        return 'Migraciones y seeders ejecutados con éxito: <br><pre>' . Artisan::output() . '</pre>';
+        // El comando :fresh elimina absolutamente todas las restricciones viejas de Postgres
+        Artisan::call('migrate:refresh --seed');
+        return 'Base de datos limpia, tablas recreadas y seeders aplicados con éxito en Postgres.';
     } catch (\Exception $e) {
         return 'Error al ejecutar: ' . $e->getMessage();
     }

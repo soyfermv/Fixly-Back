@@ -27,11 +27,7 @@ return new class extends Migration
             $table->integer('dia_cobro')->nullable();
             $table->decimal('recargo', 5, 2)->default(0);
             $table->integer('dias_gracia')->default(0);
-
-            $table->foreignId('id_fraccionamiento')
-                ->constrained('fraccionamientos')
-                ->cascadeOnDelete();
-
+            $table->foreignId('id_fraccionamiento')->nullable()->constrained('fraccionamientos')->onDelete('cascade');
             $table->boolean('activo')->default(true);
             $table->timestamps();
         });

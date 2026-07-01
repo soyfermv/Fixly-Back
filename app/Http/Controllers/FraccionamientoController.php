@@ -23,27 +23,25 @@ class FraccionamientoController extends Controller
     public function update(Request $request): JsonResponse
     {
         $request->validate([
-            'nombre'             => 'sometimes|string',
-            'direccion'          => 'nullable|string',
-            'ciudad'             => 'nullable|string',
-            'estado'             => 'nullable|string',
-            'municipio'          => 'nullable|string',
-            'colonia'            => 'nullable|string',
-            'codigo_postal'      => 'nullable|string|max:10',
-            'telefono_contacto'  => 'nullable|string',
-            'email_contacto'     => 'nullable|email',
+            'nombre'                => 'sometimes|string',
+            'direccion'             => 'nullable|string',
+            'ciudad'                => 'nullable|string',
+            'estado'                => 'nullable|string',
+            'municipio'             => 'nullable|string',
+            'colonia'               => 'nullable|string',
+            'codigo_postal'         => 'nullable|string|max:10',
+            'telefono_contacto'     => 'nullable|string',
+            'email_contacto'        => 'nullable|email',
             'telefono_emergencia'   => 'nullable|string|max:15',
-            'id_plan'            => 'nullable|integer',
-            'activo'             => 'nullable|boolean',
+            'id_plan'               => 'nullable|integer',
+            'activo'                => 'nullable|boolean',
         ]);
 
         $usuario = $request->user();
         $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
-        
-        // Realizamos la actualización
+
         $fraccionamiento->update($request->all());
 
-        // 2. Registro de edición en Bitácora
         Bitacora::registrar(2, "Se actualizaron los datos generales del fraccionamiento: {$fraccionamiento->nombre}");
 
         return response()->json([
@@ -51,7 +49,35 @@ class FraccionamientoController extends Controller
             'fraccionamiento' => $fraccionamiento,
         ]);
     }
-    
+
+    // POST — subir imagen promocional del fraccionamiento
+    public function subirImagen(Request $request): JsonResponse
+    {
+        $request->validate([
+            'imagen' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ]);
+
+        $usuario = $request->user();
+        $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
+
+        $cloudinary = new \App\Services\CloudinaryService();
+
+        if ($fraccionamiento->imagen) {
+            $cloudinary->eliminar($fraccionamiento->imagen);
+        }
+
+        $url = $cloudinary->subir($request->file('imagen'), 'fraccionamientos');
+        $fraccionamiento->update(['imagen' => $url]);
+
+        Bitacora::registrar(2, "Se actualizó la imagen del fraccionamiento: {$fraccionamiento->nombre}");
+
+        return response()->json([
+            'message' => 'Imagen actualizada correctamente',
+            'imagen'  => $url,
+        ]);
+    }
+
+    // POST — subir plano del fraccionamiento
     public function subirPlano(Request $request): JsonResponse
     {
         $request->validate([
@@ -68,15 +94,29 @@ class FraccionamientoController extends Controller
         }
 
         $url = $cloudinary->subir($request->file('plano'), 'planos');
-        Bitacora::registrar(2, "Se actualizó el plano del fraccionamiento: {$fraccionamiento->nombre}");
         $fraccionamiento->update(['plano_imagen' => $url]);
+
+        Bitacora::registrar(2, "Se actualizó el plano del fraccionamiento: {$fraccionamiento->nombre}");
 
         return response()->json([
             'message'      => 'Plano actualizado correctamente',
             'plano_imagen' => $url,
         ]);
-
-
-        
     }
+
+    public function eliminarImagen(Request $request): JsonResponse
+{
+    $usuario = $request->user();
+    $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
+
+    if ($fraccionamiento->imagen) {
+        $cloudinary = new \App\Services\CloudinaryService();
+        $cloudinary->eliminar($fraccionamiento->imagen);
+        $fraccionamiento->update(['imagen' => null]);
+    }
+
+    Bitacora::registrar(2, "Se eliminó la imagen del fraccionamiento: {$fraccionamiento->nombre}");
+
+    return response()->json(['message' => 'Imagen eliminada correctamente']);
+}
 }

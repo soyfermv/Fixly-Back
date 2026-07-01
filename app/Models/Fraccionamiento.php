@@ -10,6 +10,7 @@ class Fraccionamiento extends Model
 
     protected $fillable = [
         'nombre',
+        'imagen',     
         'id_plan',
         'plan_expires_at',
         'codigo_postal',

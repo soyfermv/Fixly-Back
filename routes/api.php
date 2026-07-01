@@ -81,6 +81,8 @@ Route::prefix('auth')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fraccionamiento', [FraccionamientoController::class, 'show']);
     Route::put('/fraccionamiento', [FraccionamientoController::class, 'update']);
+    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen']);
+    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen']);
 });
 
 // Planes

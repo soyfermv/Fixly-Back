@@ -15,6 +15,7 @@ class Cargo extends Model
         'id_usuario',
         'id_fraccionamiento',
         'monto',
+        'pago_total',
         'monto_recargo',
         'fecha_emision',
         'fecha_vencimiento',
@@ -27,6 +28,7 @@ class Cargo extends Model
     {
         return [
             'monto'             => 'decimal:2',
+            'pago_total'        => 'decimal:2',
             'monto_recargo'     => 'decimal:2',
             'fecha_emision'     => 'datetime',
             'fecha_vencimiento' => 'date',

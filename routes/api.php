@@ -26,8 +26,33 @@ use App\Http\Controllers\BitacoraController;
 use App\Http\Controllers\TipoReporteController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\NotificacionController;
-use  App\Http\Controllers\AlertaPanicoController;
+use App\Http\Controllers\AlertaPanicoController;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
+// ============================================================================
+// MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
+// ============================================================================
+Route::matched(function () {
+    app(\Illuminate\Contracts\Http\Kernel::class)->prependMiddleware(new class {
+        public function handle($request, $next) {
+            $response = $next($request);
+            
+            if ($response instanceof \Illuminate\Http\JsonResponse) {
+                $data = json_encode($response->getData(), JSON_UNESCAPED_SLASHES);
+                
+                if (str_contains($data, '/storage/https://res.cloudinary.com')) {
+                    $data = str_replace('https://fixly-back-6x75.onrender.com/storage/https://res.cloudinary.com', 'https://res.cloudinary.com', $data);
+                    $data = str_replace('https://fixly-back.onrender.com/storage/https://res.cloudinary.com', 'https://res.cloudinary.com', $data);
+                    $data = str_replace('/storage/https://res.cloudinary.com', 'https://res.cloudinary.com', $data);
+                    $response->setData(json_decode($data));
+                }
+            }
+            return $response;
+        }
+    });
+});
+// ============================================================================
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -81,8 +106,6 @@ Route::prefix('auth')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fraccionamiento', [FraccionamientoController::class, 'show']);
     Route::put('/fraccionamiento', [FraccionamientoController::class, 'update']);
-    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen']);
-    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen']);
 });
 
 // Planes
@@ -207,7 +230,8 @@ Route::prefix('dashboard')->middleware('auth:sanctum')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/bitacoras', [BitacoraController::class, 'index']);
 });
-//mapeo 
+
+// Mapeo 
 Route::prefix('config')->middleware('auth:sanctum')->group(function () {
     Route::get('/client', [DashboardController::class, 'getClientConfig']);
 });
@@ -224,13 +248,14 @@ Route::get('/disparar-cargos-test', function () {
     return "Job disparado. Revisa la tabla de cargos en un momento.";
 });
 
-//Ruta notificacion para residente 
+// Ruta notificacion para residente 
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [NotificacionController::class, 'index']);
     Route::patch('{id}/leer',        [NotificacionController::class, 'marcarLeida']);
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
-//subir imagen del plano del fraccionamiento
+
+// Subir imagen del plano del fraccionamiento
 Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');
 
 // Alerta de boton de panico
@@ -238,4 +263,14 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [AlertaPanicoController::class, 'index']);
     Route::post('/',                 [AlertaPanicoController::class, 'store']);
     Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
+});
+
+//Ruta temporal
+Route::get('/run-migrations-xyz', function () {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('storage:link');
+        return 'Enlace simbólico de almacenamiento creado con éxito.';
+    } catch (\Exception $e) {
+        return 'Error: ' . $e->getMessage();
+    }
 });

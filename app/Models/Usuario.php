@@ -7,7 +7,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 
-class Usuario extends Authenticatable implements MustVerifyEmail
+class Usuario extends Authenticatable
 {
     use HasApiTokens, Notifiable;
 protected $table = 'usuarios';

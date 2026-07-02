@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Cargo;
 use App\Models\Bitacora;
+use App\Models\ConceptoPago;
 use Illuminate\Http\Request;
 
 class CargoController extends Controller
@@ -12,7 +13,13 @@ class CargoController extends Controller
     {
         $cargos = Cargo::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago'])
-            ->get();
+            ->get()
+            ->map(function ($cargo) {
+                if (is_null($cargo->pago_total)) {
+                    $cargo->pago_total = $cargo->monto;
+                }
+                return $cargo;
+            });
 
         return response()->json($cargos);
     }
@@ -27,12 +34,15 @@ class CargoController extends Controller
             'fecha_vencimiento' => 'required|date',
         ]);
 
+        $conceptoPago = ConceptoPago::find($request->id_concepto_pago);
+
         $cargo = new Cargo();
         $cargo->id_concepto_pago   = $request->id_concepto_pago;
         $cargo->id_usuario         = $request->id_usuario;
         $cargo->id_lote            = $request->id_lote;
         $cargo->monto              = $request->monto;
-        $cargo->monto_recargo      = $request->monto_recargo ?? 0;
+        $cargo->pago_total         = $request->monto;
+        $cargo->monto_recargo      = $request->monto_recargo ?? ($conceptoPago?->recargo ?? 0);
         $cargo->fecha_emision      = $request->fecha_emision ?? now();
         $cargo->fecha_vencimiento  = $request->fecha_vencimiento;
         $cargo->estatus            = $request->estatus ?? 'pendiente';
@@ -42,7 +52,6 @@ class CargoController extends Controller
 
         $cargo->save();
 
-        //  IMPORTANTE: recargar relaciones
         $cargo->load(['conceptoPago', 'lote']);
 
         $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
@@ -64,6 +73,10 @@ class CargoController extends Controller
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago'])
             ->firstOrFail();
+        
+        if (is_null($cargo->pago_total)) {
+            $cargo->pago_total = $cargo->monto;
+        }
 
         return response()->json($cargo);
     }
@@ -79,6 +92,7 @@ class CargoController extends Controller
             'id_usuario'        => 'sometimes|exists:usuarios,id',
             'id_lote'           => 'sometimes|exists:lotes,id',
             'monto'             => 'sometimes|numeric',
+            'pago_total'        => 'sometimes|numeric',
             'estatus'           => 'sometimes|string',
             'fecha_vencimiento' => 'sometimes|date',
         ]);
@@ -88,20 +102,28 @@ class CargoController extends Controller
             'id_usuario',
             'id_lote',
             'monto',
+            'pago_total',
             'monto_recargo',
             'fecha_vencimiento',
             'estatus'
         ]);
 
-        //  Evitar enviar 0 en FK (rompe relación)
         if (isset($data['id_concepto_pago']) && $data['id_concepto_pago'] == 0) {
             unset($data['id_concepto_pago']);
         }
 
-        //  Limpiar valores vacíos
         $data = array_filter($data, function ($value) {
             return $value !== '' && $value !== null;
         });
+
+        if (isset($data['id_concepto_pago'])) {
+            $nuevoConcepto = ConceptoPago::find($data['id_concepto_pago']);
+            $data['monto_recargo'] = $nuevoConcepto?->recargo ?? 0;
+        }
+
+        if (isset($data['monto']) && !isset($data['pago_total']) && $cargo->estatus === 'pendiente') {
+            $data['pago_total'] = $data['monto'];
+        }
 
         $cargo->update($data);
 

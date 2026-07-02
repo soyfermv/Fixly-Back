@@ -20,30 +20,30 @@ class ConceptoPagoController extends Controller
     public function store(Request $request)
     {
         $request->merge([
-            'monto_base'  => $request->monto_base === "" ? 0 : $request->monto_base,
-            'dia_cobro'   => $request->dia_cobro === "" ? null : $request->dia_cobro,
-            'recargo'     => $request->recargo === "" ? null : $request->recargo,
-            'dias_gracia' => $request->dias_gracia === "" ? null : $request->dias_gracia,
+            'monto'           => $request->monto === "" ? 0 : $request->monto,
+            'dia_cobro'       => $request->dia_cobro === "" ? null : $request->dia_cobro,
+            'recargo'         => $request->recargo === "" ? null : $request->recargo,
+            'dias_vencimiento'=> $request->dias_vencimiento === "" ? null : $request->dias_vencimiento,
         ]);
 
         $request->validate([
-            'nombre'       => 'required|string|max:255',
-            'descripcion'  => 'required|string',
-            'periodicidad' => 'required|in:mensual,bimestral,trimestral,semestral,anual,unico',
-            'monto_base'   => 'nullable|numeric', 
-            'dia_cobro'    => 'nullable|integer|min:1|max:31',
-            'recargo'      => 'nullable|numeric',
-            'dias_gracia'  => 'nullable|integer',
+            'nombre'          => 'required|string|max:255',
+            'descripcion'     => 'required|string',
+            'periodicidad'    => 'required|in:mensual,bimestral,trimestral,semestral,anual,unico',
+            'monto'           => 'nullable|numeric', 
+            'dia_cobro'       => 'nullable|integer|min:1|max:31',
+            'recargo'         => 'nullable|numeric',
+            'dias_vencimiento'=> 'nullable|integer',
         ]);
 
         $concepto = new ConceptoPago();
         $concepto->nombre             = $request->nombre;
         $concepto->descripcion        = $request->descripcion;
         $concepto->periodicidad       = $request->periodicidad;
-        $concepto->monto_base         = $request->monto_base ?? 0;
+        $concepto->monto              = $request->monto ?? 0;
         $concepto->dia_cobro          = $request->dia_cobro ?? 1;
         $concepto->recargo            = $request->recargo ?? 0;
-        $concepto->dias_gracia        = $request->dias_gracia ?? 0;
+        $concepto->dias_vencimiento   = $request->dias_vencimiento ?? 0;
         $concepto->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $concepto->activo             = true;
         $concepto->save();
@@ -70,25 +70,25 @@ class ConceptoPagoController extends Controller
             ->firstOrFail();
 
         $request->merge([
-            'dia_cobro'   => $request->dia_cobro === "" ? null : $request->dia_cobro,
-            'recargo'     => $request->recargo === "" ? null : $request->recargo,
-            'dias_gracia' => $request->dias_gracia === "" ? null : $request->dias_gracia,
+            'dia_cobro'       => $request->dia_cobro === "" ? null : $request->dia_cobro,
+            'recargo'         => $request->recargo === "" ? null : $request->recargo,
+            'dias_vencimiento'=> $request->dias_vencimiento === "" ? null : $request->dias_vencimiento,
         ]);
 
         $request->validate([
-            'nombre'       => 'sometimes|string|max:255',
-            'monto_base'   => 'sometimes|numeric',
-            'periodicidad' => 'sometimes|in:mensual,bimestral,trimestral,semestral,anual,unico',
-            'dia_cobro'    => 'nullable|integer|min:1|max:31',
+            'nombre'          => 'sometimes|string|max:255',
+            'monto'           => 'sometimes|numeric',
+            'periodicidad'    => 'sometimes|in:mensual,bimestral,trimestral,semestral,anual,unico',
+            'dia_cobro'       => 'nullable|integer|min:1|max:31',
         ]);
 
         $concepto->nombre       = $request->nombre       ?? $concepto->nombre;
         $concepto->descripcion  = $request->descripcion  ?? $concepto->descripcion;
-        $concepto->monto_base   = $request->monto_base   ?? $concepto->monto_base;
+        $concepto->monto        = $request->monto        ?? $concepto->monto;
         $concepto->periodicidad = $request->periodicidad ?? $concepto->periodicidad;
         $concepto->dia_cobro    = $request->dia_cobro    ?? $concepto->dia_cobro;
         $concepto->recargo      = $request->recargo      ?? $concepto->recargo;
-        $concepto->dias_gracia  = $request->dias_gracia  ?? $concepto->dias_gracia;
+        $concepto->dias_vencimiento = $request->dias_vencimiento ?? $concepto->dias_vencimiento;
         
         $concepto->save();
 

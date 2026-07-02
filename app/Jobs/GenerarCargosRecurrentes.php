@@ -40,7 +40,7 @@ class GenerarCargosRecurrentes implements ShouldQueue
             }
         }
 
-        \Log::info("✅ Automatización finalizada. Cargos generados con éxito: {$procesados}");
+        \Log::info(" Automatización finalizada. Cargos generados con éxito: {$procesados}");
     }
 
     /**

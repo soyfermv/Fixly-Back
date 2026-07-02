@@ -10,7 +10,7 @@ use Database\Seeders\TipoResidenteSeeder;
 use Database\Seeders\EstatusLoteSeeder;
 use Database\Seeders\SeederModulos;
 use Database\Seeders\TipoReporteSeeder;
-
+use Database\Seeders\ConceptoPagoSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -31,7 +31,7 @@ class DatabaseSeeder extends Seeder
             TipoResidenteSeeder::class,
             EstatusLoteSeeder::class,
             TipoReporteSeeder::class,
-
+            ConceptoPagoSeeder::class,
         ]);
     }
 }

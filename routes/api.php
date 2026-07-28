@@ -34,7 +34,9 @@ use Illuminate\Support\Facades\DB;
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
 // ============================================================================
 Route::matched(function () {
-    app(\Illuminate\Contracts\Http\Kernel::class)->prependMiddleware(new class {
+/** @var \Illuminate\Foundation\Http\Kernel $kernel */
+    $kernel = app(\Illuminate\Contracts\Http\Kernel::class);
+    $kernel->prependMiddleware(new class {
         public function handle($request, $next) {
             $response = $next($request);
             
@@ -106,6 +108,8 @@ Route::prefix('auth')->group(function () {
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fraccionamiento', [FraccionamientoController::class, 'show']);
     Route::put('/fraccionamiento', [FraccionamientoController::class, 'update']);
+    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen']);
+    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen']);
 });
 
 // Planes

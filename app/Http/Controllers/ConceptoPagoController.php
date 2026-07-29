@@ -20,7 +20,7 @@ class ConceptoPagoController extends Controller
     public function store(Request $request)
     {
         $request->merge([
-            'monto'           => $request->monto === "" ? 0 : $request->monto,
+    'monto_base'      => $request->monto_base === "" ? 0 : $request->monto_base,
             'dia_cobro'       => $request->dia_cobro === "" ? null : $request->dia_cobro,
             'recargo'         => $request->recargo === "" ? null : $request->recargo,
             'dias_vencimiento'=> $request->dias_vencimiento === "" ? null : $request->dias_vencimiento,
@@ -30,7 +30,7 @@ class ConceptoPagoController extends Controller
             'nombre'          => 'required|string|max:255',
             'descripcion'     => 'required|string',
             'periodicidad'    => 'required|in:mensual,bimestral,trimestral,semestral,anual,unico',
-            'monto'           => 'nullable|numeric', 
+            'monto_base'      => 'nullable|numeric', 
             'dia_cobro'       => 'nullable|integer|min:1|max:31',
             'recargo'         => 'nullable|numeric',
             'dias_vencimiento'=> 'nullable|integer',
@@ -40,7 +40,7 @@ class ConceptoPagoController extends Controller
         $concepto->nombre             = $request->nombre;
         $concepto->descripcion        = $request->descripcion;
         $concepto->periodicidad       = $request->periodicidad;
-        $concepto->monto              = $request->monto ?? 0;
+        $concepto->monto_base         = $request->monto_base ?? 0;
         $concepto->dia_cobro          = $request->dia_cobro ?? 1;
         $concepto->recargo            = $request->recargo ?? 0;
         $concepto->dias_vencimiento   = $request->dias_vencimiento ?? 0;
@@ -77,14 +77,14 @@ class ConceptoPagoController extends Controller
 
         $request->validate([
             'nombre'          => 'sometimes|string|max:255',
-            'monto'           => 'sometimes|numeric',
+            'monto_base'      => 'sometimes|numeric',
             'periodicidad'    => 'sometimes|in:mensual,bimestral,trimestral,semestral,anual,unico',
             'dia_cobro'       => 'nullable|integer|min:1|max:31',
         ]);
 
         $concepto->nombre       = $request->nombre       ?? $concepto->nombre;
         $concepto->descripcion  = $request->descripcion  ?? $concepto->descripcion;
-        $concepto->monto        = $request->monto        ?? $concepto->monto;
+        $concepto->monto_base   = $request->monto_base   ?? $concepto->monto_base;
         $concepto->periodicidad = $request->periodicidad ?? $concepto->periodicidad;
         $concepto->dia_cobro    = $request->dia_cobro    ?? $concepto->dia_cobro;
         $concepto->recargo      = $request->recargo      ?? $concepto->recargo;

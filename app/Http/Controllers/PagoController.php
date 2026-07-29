@@ -57,7 +57,18 @@ class PagoController extends Controller
 
             $concepto = $pago->cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote     = $pago->cargo->lote?->numero ?? 'N/A';
+            $admins = \App\Models\User::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('id_rol', 1)
+                ->get();
 
+            foreach ($admins as $admin) {
+                \App\Models\Notificacion::crearDePagoParaAdmin(
+                    idAdmin: $admin->id,
+                    concepto: $concepto,
+                    monto: $pago->monto,
+                    lote: $lote
+                );
+            }
             Bitacora::registrar(
                 1,
                 "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote}"

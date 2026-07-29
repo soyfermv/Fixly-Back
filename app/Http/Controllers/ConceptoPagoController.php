@@ -23,7 +23,7 @@ class ConceptoPagoController extends Controller
     'monto_base'      => $request->monto_base === "" ? 0 : $request->monto_base,
             'dia_cobro'       => $request->dia_cobro === "" ? null : $request->dia_cobro,
             'recargo'         => $request->recargo === "" ? null : $request->recargo,
-            'dias_vencimiento'=> $request->dias_vencimiento === "" ? null : $request->dias_vencimiento,
+    'dias_gracia' => $request->dias_gracia === "" ? null : $request->dias_gracia,
         ]);
 
         $request->validate([
@@ -33,7 +33,7 @@ class ConceptoPagoController extends Controller
             'monto_base'      => 'nullable|numeric', 
             'dia_cobro'       => 'nullable|integer|min:1|max:31',
             'recargo'         => 'nullable|numeric',
-            'dias_vencimiento'=> 'nullable|integer',
+            'dias_gracia'     => 'nullable|integer',
         ]);
 
         $concepto = new ConceptoPago();
@@ -43,7 +43,7 @@ class ConceptoPagoController extends Controller
         $concepto->monto_base         = $request->monto_base ?? 0;
         $concepto->dia_cobro          = $request->dia_cobro ?? 1;
         $concepto->recargo            = $request->recargo ?? 0;
-        $concepto->dias_vencimiento   = $request->dias_vencimiento ?? 0;
+        $concepto->dias_gracia          = $request->dias_gracia ?? 0;
         $concepto->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $concepto->activo             = true;
         $concepto->save();
@@ -72,7 +72,7 @@ class ConceptoPagoController extends Controller
         $request->merge([
             'dia_cobro'       => $request->dia_cobro === "" ? null : $request->dia_cobro,
             'recargo'         => $request->recargo === "" ? null : $request->recargo,
-            'dias_vencimiento'=> $request->dias_vencimiento === "" ? null : $request->dias_vencimiento,
+            'dias_gracia'     => $request->dias_gracia === "" ? null : $request->dias_gracia,
         ]);
 
         $request->validate([
@@ -88,7 +88,7 @@ class ConceptoPagoController extends Controller
         $concepto->periodicidad = $request->periodicidad ?? $concepto->periodicidad;
         $concepto->dia_cobro    = $request->dia_cobro    ?? $concepto->dia_cobro;
         $concepto->recargo      = $request->recargo      ?? $concepto->recargo;
-        $concepto->dias_vencimiento = $request->dias_vencimiento ?? $concepto->dias_vencimiento;
+        $concepto->dias_gracia          = $request->dias_gracia ?? $concepto->dias_gracia;
         
         $concepto->save();
 

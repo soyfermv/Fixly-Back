@@ -60,18 +60,25 @@ class PagoController extends Controller
             $admins = \App\Models\Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->where('id_rol', 1)
                 ->get();
+            $dueño = \App\Models\Usuario::whereHas('lotes', function ($q) use ($pago) {
+                $q->where('lotes.id', $pago->cargo->id_lote);
+            })->first();
 
+            $nombreDueño = $dueño
+                ? "{$dueño->nombre} {$dueño->apellido_paterno}"
+                : 'N/A';
             foreach ($admins as $admin) {
                 \App\Models\Notificacion::crearDePagoParaAdmin(
                     idAdmin: $admin->id,
                     concepto: $concepto,
                     monto: $pago->monto,
-                    lote: $lote
+                    lote: $lote,
+                    dueño: $nombreDueño
                 );
             }
             Bitacora::registrar(
                 1,
-                "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote}"
+                "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote} perteneciente a {$nombreDueño}"
             );
 
             return response()->json([

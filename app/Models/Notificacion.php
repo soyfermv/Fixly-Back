@@ -98,13 +98,13 @@ class Notificacion extends Model
             'estado_reporte' => 'abierto',
         ]);
     }
-    public static function crearDePagoParaAdmin(int $idAdmin, string $concepto, float $monto, string $lote): self
+    public static function crearDePagoParaAdmin(int $idAdmin, string $concepto, float $monto, string $lote, string $dueño): self
     {
         return self::create([
             'id_usuario'  => $idAdmin,
             'tipo'        => 'pago',
             'titulo'      => 'Nuevo pago recibido',
-            'descripcion' => "Se registró un pago de $" . number_format($monto, 2) . " por \"{$concepto}\" del lote {$lote}.",
+            'descripcion' => "Se registró un pago de $" . number_format($monto, 2) . " por \"{$concepto}\" del lote {$lote} perteneciente a {$dueño}.",
             'leida'       => false,
             'monto_pago'  => $monto,
         ]);

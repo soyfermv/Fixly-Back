@@ -57,7 +57,7 @@ class PagoController extends Controller
 
             $concepto = $pago->cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote     = $pago->cargo->lote?->numero ?? 'N/A';
-            $admins = \App\Models\User::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            $admins = \App\Models\Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->where('id_rol', 1)
                 ->get();
 

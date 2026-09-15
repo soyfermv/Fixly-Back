@@ -12,7 +12,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // -- Cargos Recurrentes --
-Schedule::job(new GenerarCargosRecurrentes)->monthlyOn(1, '00:00');
+// Se ejecuta cada día para validar el día de cobro configurado por concepto.
+Schedule::job(new GenerarCargosRecurrentes)->dailyAt('00:00');
 // Descomentar el de abajo y comentar el de arriba para probar cargos recurrentes cada minuto
 // Schedule::job(new GenerarCargosRecurrentes)->everyMinute();
 

@@ -24,6 +24,7 @@ class DashboardController extends Controller
             $pagosPorMes = DB::table('pagos')
                 ->selectRaw('EXTRACT(MONTH FROM fecha_pago)::integer as mes_num, SUM(monto) as total')
                 ->whereYear('fecha_pago', $anio)
+                ->where('activo', true)
                 ->where('estatus', 'pagado')
                 ->groupBy('mes_num')
                 ->get()
@@ -80,6 +81,7 @@ class DashboardController extends Controller
 
             $totalPagos = DB::table('pagos')
                 ->whereYear('fecha_pago', $anio)
+                ->where('activo', true)
                 ->where('estatus', 'pagado')
                 ->sum('monto');
 

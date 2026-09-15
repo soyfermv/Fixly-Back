@@ -23,13 +23,14 @@ class GenerarCargosRecurrentes implements ShouldQueue
             ->get();
 
         $mesActual = now()->month;
+        $diaActual = now()->day;
         $procesados = 0;
 
         foreach ($lotes as $lote) {
             foreach ($lote->conceptos as $concepto) {
                 \Log::info("Evaluando Lote {$lote->numero} para concepto {$concepto->nombre}");
 
-                if ($this->tocaCobrarEsteMes($concepto->periodicidad, $mesActual)) {
+                if ($this->tocaCobrarEsteMes($concepto->periodicidad, $mesActual, $diaActual, $concepto->dia_cobro ?? 1)) {
                     try {
                         $cargoService->aplicarReglasYGenerarCargo($lote, $concepto);
                         $procesados++;
@@ -44,34 +45,36 @@ class GenerarCargosRecurrentes implements ShouldQueue
     }
 
     /**
-     * Determina si corresponde realizar el cobro según la periodicidad y el mes actual.
+     * Determina si corresponde realizar el cobro según la periodicidad, el mes y el día configurado.
      * Se asume que los ciclos inician en Enero (Mes 1).
      */
-    private function tocaCobrarEsteMes($periodicidad, $mes)
+    private function tocaCobrarEsteMes($periodicidad, $mes, $diaActual = null, $diaCobro = null)
     {
+        $diaActual = $diaActual ?? now()->day;
+        $diaCobro = $diaCobro ?? 1;
+
+        // Si el día actual no coincide con el día de cobro configurado, no genera cargo.
+        if ((int) $diaActual !== (int) $diaCobro) {
+            return false;
+        }
+
         switch ($periodicidad) {
             case 'mensual':
-                return true; // Se cobra todos los meses
+                return true;
 
             case 'bimestral':
-                // Se cobra meses nones: 1, 3, 5, 7, 9, 11
-                return ($mes % 2 !== 0);
+                return in_array($mes, [1, 3, 5, 7, 9, 11]);
 
             case 'trimestral':
-                // Se cobra cada 3 meses: 1, 4, 7, 10
                 return in_array($mes, [1, 4, 7, 10]);
 
             case 'semestral':
-                // Se cobra cada 6 meses: 1 y 7
                 return in_array($mes, [1, 7]);
 
             case 'anual':
-                // Se cobra una vez al año: Enero (Mes 1)
-                return ($mes === 1);
+                return $mes === 1;
 
             case 'unico':
-                // El cobro único se dispara la primera vez que el Job lo encuentra activo.
-                // La desactivación la haremos en el Service para que no se repita.
                 return true;
 
             default:

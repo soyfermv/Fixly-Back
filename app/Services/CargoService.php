@@ -7,6 +7,7 @@ use App\Models\Lote;
 use App\Models\Bitacora;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class CargoService
 {
@@ -27,7 +28,7 @@ class CargoService
             ->exists();
 
         if ($yaExiste && $concepto->periodicidad !== 'unico') {
-            \Log::info("Cargo ya procesado anteriormente para Lote {$lote->numero}");
+            Log::info("Cargo ya procesado anteriormente para Lote {$lote->numero}");
             return;
         }
 
@@ -41,8 +42,8 @@ class CargoService
         $cargo->monto              = $concepto->monto_base;
         $cargo->monto_recargo      = $concepto->recargo ?? 0;
         $cargo->fecha_emision      = now();
-        $cargo->fecha_vencimiento  = now()->addDays($concepto->dias_gracia ?? 15);
-        $cargo->estatus            = 'pendiente';
+        $cargo->recalcularFechaVencimiento($concepto);
+        $cargo->sincronizarEstatusPorVencimiento();
         $cargo->activo             = true;
         $cargo->save();
 

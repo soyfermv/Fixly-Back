@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class GenerarCargosRecurrentes implements ShouldQueue
@@ -28,20 +29,20 @@ class GenerarCargosRecurrentes implements ShouldQueue
 
         foreach ($lotes as $lote) {
             foreach ($lote->conceptos as $concepto) {
-                \Log::info("Evaluando Lote {$lote->numero} para concepto {$concepto->nombre}");
+                Log::info("Evaluando Lote {$lote->numero} para concepto {$concepto->nombre}");
 
                 if ($this->tocaCobrarEsteMes($concepto->periodicidad, $mesActual, $diaActual, $concepto->dia_cobro ?? 1)) {
                     try {
                         $cargoService->aplicarReglasYGenerarCargo($lote, $concepto);
                         $procesados++;
                     } catch (\Exception $e) {
-                        \Log::error("❌ ERROR CRÍTICO en Lote {$lote->numero}: " . $e->getMessage());
+                        Log::error("❌ ERROR CRÍTICO en Lote {$lote->numero}: " . $e->getMessage());
                     }
                 }
             }
         }
 
-        \Log::info(" Automatización finalizada. Cargos generados con éxito: {$procesados}");
+        Log::info(" Automatización finalizada. Cargos generados con éxito: {$procesados}");
     }
 
     /**

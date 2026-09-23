@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use App\Models\Usuario;
 use App\Models\Bitacora;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class ResidenteController extends Controller
 {
@@ -25,7 +24,7 @@ class ResidenteController extends Controller
                     'tipousuario' => $u->rol->nombre ?? 'Residente',
                     'fraccionamiento' => $u->fraccionamiento->nombre,
                     'lote' => '-',
-                    'foto_perfil' => $u->foto_perfil ? asset('storage/' . $u->foto_perfil) : null,
+                    'foto_perfil' => $u->foto_perfil,
                 ];
             })
             ->values();
@@ -57,7 +56,8 @@ class ResidenteController extends Controller
         $usuario->activo = true;
 
         if ($request->hasFile('foto_perfil')) {
-            $usuario->foto_perfil = $request->file('foto_perfil')->store('residentes', 'public');
+            $cloudinary = new \App\Services\CloudinaryService();
+            $usuario->foto_perfil = $cloudinary->subir($request->file('foto_perfil'), 'residentes');
         }
 
         $usuario->save();
@@ -121,10 +121,11 @@ class ResidenteController extends Controller
         }
 
         if ($request->hasFile('foto_perfil')) {
+            $cloudinary = new \App\Services\CloudinaryService();
             if ($usuario->foto_perfil) {
-                Storage::disk('public')->delete($usuario->foto_perfil);
+                $cloudinary->eliminar($usuario->foto_perfil);
             }
-            $usuario->foto_perfil = $request->file('foto_perfil')->store('residentes', 'public');
+            $usuario->foto_perfil = $cloudinary->subir($request->file('foto_perfil'), 'residentes');
         }
 
         $usuario->save();
@@ -154,7 +155,8 @@ class ResidenteController extends Controller
         }
 
         if ($usuario->foto_perfil) {
-            Storage::disk('public')->delete($usuario->foto_perfil);
+            $cloudinary = new \App\Services\CloudinaryService();
+            $cloudinary->eliminar($usuario->foto_perfil);
         }
 
         $nombreCompleto = trim("{$usuario->nombre} {$usuario->apellido_paterno} {$usuario->apellido_materno}");

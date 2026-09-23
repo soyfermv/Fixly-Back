@@ -22,6 +22,8 @@ class Cargo extends Model
         'estatus',
         'activo',
         'origen',
+        'stripe_payment_intent_id',
+        'stripe_payment_status',
     ];
 
     protected function casts(): array
@@ -61,6 +63,54 @@ class Cargo extends Model
     public function pagos()
     {
         return $this->hasMany(Pago::class, 'id_cargo');
+    }
+
+    public static function calcularFechaVencimiento($fechaEmision, ConceptoPago $concepto): Carbon
+    {
+        $fechaEmision = Carbon::parse($fechaEmision);
+        $diaCobro = max(1, (int) ($concepto->dia_cobro ?? 1));
+        $fecha = $fechaEmision->copy()->startOfMonth();
+
+        if ($fechaEmision->day > $diaCobro) {
+            $fecha->addMonthNoOverflow();
+        }
+
+        $diaCobro = min($diaCobro, $fecha->daysInMonth);
+
+        return $fecha
+            ->day($diaCobro)
+            ->addDays((int) ($concepto->dias_gracia ?? 0))
+            ->startOfDay();
+    }
+
+    public function recalcularFechaVencimiento(?ConceptoPago $concepto = null): void
+    {
+        $concepto ??= $this->conceptoPago;
+
+        if ($concepto) {
+            $this->fecha_vencimiento = self::calcularFechaVencimiento(
+                $this->fecha_emision ?? now(),
+                $concepto
+            )->toDateString();
+        }
+    }
+
+    public function sincronizarEstatusPorVencimiento(): void
+    {
+        if (in_array($this->estatus, ['pagado', 'cancelado'], true) || !$this->fecha_vencimiento) {
+            return;
+        }
+
+        $estatus = Carbon::today()->greaterThan(Carbon::parse($this->fecha_vencimiento))
+            ? 'vencido'
+            : 'pendiente';
+
+        if ($this->estatus !== $estatus) {
+            $this->estatus = $estatus;
+            if ($this->exists) {
+                $this->saveQuietly();
+            }
+        }
     }
 
     /**

@@ -7,12 +7,14 @@ use App\Models\Cargo;
 use App\Models\Bitacora;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PagoController extends Controller
 {
     public function index(Request $request)
     {
         $pagos = Pago::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('activo', true)
             ->with(['usuario', 'cargo.conceptoPago', 'cargo.lote'])
             ->get();
 
@@ -22,21 +24,46 @@ class PagoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_cargo'    => 'required|exists:cargos,id',
+            'id_cargo'    => [
+                'required',
+                Rule::exists('cargos', 'id')->where(function ($query) use ($request) {
+                    $query->where('id_fraccionamiento', $request->user()->id_fraccionamiento);
+                }),
+            ],
             'metodo_pago' => 'required|string',
             'monto'       => 'required|numeric|min:0',
         ]);
 
         return DB::transaction(function () use ($request) {
-            $cargo = Cargo::findOrFail($request->id_cargo);
+            // lockForUpdate: evita que dos peticiones simultáneas paguen el mismo cargo a la vez
+            $cargo = Cargo::where('id', $request->id_cargo)
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            // 🚀 Validación de monto contra total con recargos
+            // Impedir pagos duplicados
+            $pagoExistente = Pago::where('id_cargo', $cargo->id)
+                ->where('activo', true)
+                ->exists();
+
+            if ($pagoExistente) {
+                return response()->json([
+                    'message' => 'Este cargo ya tiene un pago registrado.'
+                ], 422);
+            }
+
             $montoEsperado = (float) $cargo->total_a_pagar;
             $montoRecibido = (float) $request->monto;
 
             if ($montoRecibido < $montoEsperado) {
                 return response()->json([
                     'message' => "Monto insuficiente. El total a pagar es $ {$montoEsperado}"
+                ], 422);
+            }
+
+            if ($montoRecibido > $montoEsperado) {
+                return response()->json([
+                    'message' => "El monto excede el total a pagar de $ {$montoEsperado}"
                 ], 422);
             }
 
@@ -48,19 +75,37 @@ class PagoController extends Controller
             $pago->metodo_pago         = $request->metodo_pago;
             $pago->fecha_pago          = now();
             $pago->estatus             = 'pagado';
+            $pago->activo              = true;
             $pago->save();
 
-            // ✅ Marcar cargo como pagado
             $cargo->update(['estatus' => 'pagado']);
 
             $pago->load(['cargo.conceptoPago', 'cargo.lote']);
 
             $concepto = $pago->cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote     = $pago->cargo->lote?->numero ?? 'N/A';
+            $admins = \App\Models\Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('id_rol', 1)
+                ->get();
+            $dueño = \App\Models\Usuario::whereHas('lotes', function ($q) use ($pago) {
+                $q->where('lotes.id', $pago->cargo->id_lote);
+            })->first();
 
+            $nombreDueño = $dueño
+                ? "{$dueño->nombre} {$dueño->apellido_paterno}"
+                : 'N/A';
+            foreach ($admins as $admin) {
+                \App\Models\Notificacion::crearDePagoParaAdmin(
+                    idAdmin: $admin->id,
+                    concepto: $concepto,
+                    monto: $pago->monto,
+                    lote: $lote,
+                    dueño: $nombreDueño
+                );
+            }
             Bitacora::registrar(
                 1,
-                "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote}"
+                "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote} perteneciente a {$nombreDueño}"
             );
 
             return response()->json([
@@ -74,6 +119,7 @@ class PagoController extends Controller
     {
         $pago = Pago::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('activo', true)
             ->with(['usuario', 'cargo.conceptoPago', 'cargo.lote'])
             ->firstOrFail();
 
@@ -84,18 +130,26 @@ class PagoController extends Controller
     {
         $pago = Pago::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('activo', true)
             ->firstOrFail();
 
         $request->validate([
             'metodo_pago' => 'sometimes|string',
-            'monto'       => 'sometimes|numeric|min:0',
+            'referencia'  => 'sometimes|nullable|string',
         ]);
 
-        $pago->update($request->only(['metodo_pago', 'monto']));
+        // Si el pago ya está confirmado, no se permite tocar el monto
+        if ($pago->estatus === 'pagado' && $request->has('monto')) {
+            return response()->json([
+                'message' => 'No se puede modificar el monto de un pago ya confirmado.'
+            ], 422);
+        }
+
+        $pago->update($request->only(['metodo_pago', 'referencia']));
 
         Bitacora::registrar(
             2,
-            "Se actualizaron los datos del pago ID: {$pago->id} por monto de $ {$pago->monto}"
+            "Se actualizaron los datos del pago ID: {$pago->id}"
         );
 
         return response()->json([
@@ -109,10 +163,10 @@ class PagoController extends Controller
         return DB::transaction(function () use ($request, $id) {
             $pago = Pago::where('id', $id)
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('activo', true)
                 ->with(['cargo.conceptoPago', 'cargo.lote'])
                 ->firstOrFail();
 
-            // 🔁 Reactivar deuda
             if ($pago->id_cargo) {
                 Cargo::where('id', $pago->id_cargo)
                     ->update(['estatus' => 'pendiente']);
@@ -123,13 +177,13 @@ class PagoController extends Controller
 
             Bitacora::registrar(
                 3,
-                "Se eliminó el pago de $ {$pago->monto} y se reactivó la deuda de '{$concepto}' para el lote {$lote}"
+                "Se desactivó el pago de $ {$pago->monto} y se reactivó la deuda de '{$concepto}' para el lote {$lote}"
             );
 
-            $pago->delete();
+            $pago->update(['activo' => false]);
 
             return response()->json([
-                'message' => 'Pago eliminado y deuda reactivada'
+                'message' => 'Pago desactivado y deuda reactivada'
             ]);
         });
     }

@@ -52,6 +52,7 @@ class LoteController extends Controller
                 $totalPagos = DB::table('pagos')
                     ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
                     ->where('cargos.id_lote', $lote->id)
+                    ->where('pagos.activo', true)
                     ->whereIn('pagos.estatus', ['pagado', 'pendiente', 'vencido'])
                     ->sum('pagos.monto');
                 

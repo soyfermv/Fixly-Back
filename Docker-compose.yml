@@ -1,4 +1,3 @@
-
 services:
   backend:
     image: fernandovadillo/fixly-backend:latest

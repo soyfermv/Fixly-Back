@@ -15,6 +15,7 @@ class CargoController extends Controller
             ->with(['usuario', 'lote', 'conceptoPago'])
             ->get()
             ->map(function ($cargo) {
+                $cargo->sincronizarEstatusPorVencimiento();
                 if (is_null($cargo->pago_total)) {
                     $cargo->pago_total = $cargo->monto;
                 }
@@ -31,7 +32,7 @@ class CargoController extends Controller
             'id_usuario'        => 'required|exists:usuarios,id',
             'id_lote'           => 'required|exists:lotes,id',
             'monto'             => 'required|numeric',
-            'fecha_vencimiento' => 'required|date',
+            'fecha_emision'     => 'sometimes|date',
         ]);
 
         $conceptoPago = ConceptoPago::find($request->id_concepto_pago);
@@ -44,8 +45,8 @@ class CargoController extends Controller
         $cargo->pago_total         = $request->monto;
         $cargo->monto_recargo      = $request->monto_recargo ?? ($conceptoPago?->recargo ?? 0);
         $cargo->fecha_emision      = $request->fecha_emision ?? now();
-        $cargo->fecha_vencimiento  = $request->fecha_vencimiento;
-        $cargo->estatus            = $request->estatus ?? 'pendiente';
+        $cargo->recalcularFechaVencimiento($conceptoPago);
+        $cargo->sincronizarEstatusPorVencimiento();
         $cargo->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $cargo->activo             = true;
         $cargo->origen             = 'periodico';
@@ -73,6 +74,8 @@ class CargoController extends Controller
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago'])
             ->firstOrFail();
+
+        $cargo->sincronizarEstatusPorVencimiento();
         
         if (is_null($cargo->pago_total)) {
             $cargo->pago_total = $cargo->monto;
@@ -93,8 +96,7 @@ class CargoController extends Controller
             'id_lote'           => 'sometimes|exists:lotes,id',
             'monto'             => 'sometimes|numeric',
             'pago_total'        => 'sometimes|numeric',
-            'estatus'           => 'sometimes|string',
-            'fecha_vencimiento' => 'sometimes|date',
+            'fecha_emision'     => 'sometimes|date',
         ]);
 
         $data = $request->only([
@@ -104,8 +106,7 @@ class CargoController extends Controller
             'monto',
             'pago_total',
             'monto_recargo',
-            'fecha_vencimiento',
-            'estatus'
+            'fecha_emision',
         ]);
 
         if (isset($data['id_concepto_pago']) && $data['id_concepto_pago'] == 0) {
@@ -119,6 +120,14 @@ class CargoController extends Controller
         if (isset($data['id_concepto_pago'])) {
             $nuevoConcepto = ConceptoPago::find($data['id_concepto_pago']);
             $data['monto_recargo'] = $nuevoConcepto?->recargo ?? 0;
+            $cargo->id_concepto_pago = $data['id_concepto_pago'];
+            $cargo->fecha_emision = $data['fecha_emision'] ?? $cargo->fecha_emision;
+            $cargo->recalcularFechaVencimiento($nuevoConcepto);
+            $data['fecha_vencimiento'] = $cargo->fecha_vencimiento;
+        } elseif (isset($data['fecha_emision']) && $cargo->conceptoPago) {
+            $cargo->fecha_emision = $data['fecha_emision'];
+            $cargo->recalcularFechaVencimiento();
+            $data['fecha_vencimiento'] = $cargo->fecha_vencimiento;
         }
 
         if (isset($data['monto']) && !isset($data['pago_total']) && $cargo->estatus === 'pendiente') {
@@ -126,6 +135,10 @@ class CargoController extends Controller
         }
 
         $cargo->update($data);
+
+        $cargo->refresh();
+        $cargo->load('conceptoPago');
+        $cargo->sincronizarEstatusPorVencimiento();
 
         $cargo->load(['conceptoPago', 'lote']);
 

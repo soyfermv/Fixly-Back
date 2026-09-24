@@ -27,6 +27,7 @@ use App\Http\Controllers\TipoReporteController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
+use App\Http\Controllers\StripePagoController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -215,6 +216,11 @@ Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
     Route::put('/{id}', [PagoController::class, 'update']);
     Route::delete('/{id}', [PagoController::class, 'destroy']);
 });
+
+// Pagos con tarjeta para residentes. La confirmación llega por webhook de Stripe.
+Route::post('/pagos/stripe/intent', [StripePagoController::class, 'createIntent'])
+    ->middleware('auth:sanctum');
+Route::post('/pagos/stripe/webhook', [StripePagoController::class, 'webhook']);
 
 // Tipo de reporte
 Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {

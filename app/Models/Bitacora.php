@@ -30,7 +30,7 @@ class Bitacora extends Model
     /**
      * Ajustado para soportar Jobs automáticos donde no hay sesión de usuario.
      */
-    public static function registrar($tipo, $descripcion, $id_fracc = null)
+    public static function registrar($tipo, $descripcion, $id_fracc = null, $idUsuario = null)
     {
         // Intentamos obtener el usuario, pero sabemos que puede ser null en Jobs
         $user = Auth::user();
@@ -44,7 +44,7 @@ class Bitacora extends Model
         $prefijo = $acciones[$tipo] ?? 'MOVIMIENTO';
 
         return self::create([
-            'id_usuario'         => $user ? $user->id : null, 
+            'id_usuario'         => $idUsuario ?? ($user ? $user->id : null),
             'id_fraccionamiento' => $id_fracc ?? ($user ? $user->id_fraccionamiento : null), 
             'descripcion'        => "[$prefijo] - $descripcion",
             'fecha'              => now(),

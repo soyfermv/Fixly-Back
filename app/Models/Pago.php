@@ -18,6 +18,7 @@ class Pago extends Model
         'referencia',
         'email',
         'estatus',
+        'activo',
     ];
 
     protected function casts(): array
@@ -25,6 +26,7 @@ class Pago extends Model
         return [
             'monto'      => 'decimal:2',
             'fecha_pago' => 'datetime',
+            'activo'     => 'boolean',
         ];
     }
 

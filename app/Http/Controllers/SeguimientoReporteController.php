@@ -37,56 +37,42 @@ class SeguimientoReporteController extends Controller
             $imagenPath = $cloudinary->subir($request->file('imagen'), 'seguimientos');
         }
 
-        $seguimiento = SeguimientoReporte::create([
-            'id_reporte'          => $request->id_reporte,
-            'id_usuario'          => $request->user()->id,
-            'id_fraccionamiento'  => $request->user()->id_fraccionamiento ?? null,
-            'comentario'          => $request->comentario,
-            'estatus'             => $request->estatus,
-            'imagen'              => $imagenPath,
-            'fecha_actualizacion' => now(),
-        ]);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $imagenPath) {
+            $reporte = Reporte::whereKey($request->id_reporte)
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->lockForUpdate()->firstOrFail();
+            $seguimiento = SeguimientoReporte::create([
+                'id_reporte'          => $request->id_reporte,
+                'id_usuario'          => $request->user()->id,
+                'id_fraccionamiento'  => $request->user()->id_fraccionamiento ?? null,
+                'comentario'          => $request->comentario,
+                'estatus'             => $request->estatus,
+                'imagen'              => $imagenPath,
+                'fecha_actualizacion' => now(),
+            ]);
 
-        $reporte = Reporte::findOrFail($request->id_reporte);
-        $estatusAnterior = $reporte->estatus;
-        $reporte->estatus = $request->estatus;
-        $reporte->save();
-        Notificacion::crearDeReporte(
-            idUsuario: $reporte->id_usuario,
-            tituloReporte: $reporte->titulo,
-            estadoNuevo: $request->estatus
-        );
+            $estatusAnterior = $reporte->estatus;
+            $reporte->estatus = $request->estatus;
+            $reporte->save();
+            Notificacion::crearDeReporte(
+                idUsuario: $reporte->id_usuario,
+                tituloReporte: $reporte->titulo,
+                estadoNuevo: $request->estatus
+            );
 
-        if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
-            $reporte->load('tipoReporte');
-
-            if ($reporte->tipoReporte) {
-                $cargo = new Cargo();
-                $cargo->id_usuario         = $reporte->id_usuario;
-                $cargo->id_lote            = $reporte->id_lote;
-                $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-                $cargo->id_concepto_pago   = 1;
-                $cargo->origen             = 'reporte';
-                $cargo->monto              = (float) $reporte->tipoReporte->comision;
-                $cargo->monto_recargo      = (float) ($reporte->tipoReporte->recargo ?? 0);
-                $cargo->fecha_emision      = now();
-
-                $dias = (int) ($reporte->tipoReporte->dias_vencimiento ?? 15);
-                $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
-
-                $cargo->estatus            = 'pendiente';
-                $cargo->activo             = true;
-                $cargo->save();
-
-                Bitacora::registrar(
-                    1,
-                    "Se generó cargo de $ {$cargo->monto} por resolución de reporte: '{$reporte->titulo}'",
-                    $reporte->id_fraccionamiento
-                );
+            if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
+                $cargo = app(\App\Services\CargoReporteService::class)->generar($reporte);
+                if ($cargo) {
+                    Bitacora::registrar(
+                        1,
+                        "Se generó cargo de $ {$cargo->monto} por resolución de reporte: '{$reporte->titulo}'",
+                        $reporte->id_fraccionamiento
+                    );
+                }
             }
-        }
 
-        return response()->json($seguimiento->load('usuario'), 201);
+            return response()->json($seguimiento->load('usuario'), 201);
+        });
     }
 
     public function show($id)

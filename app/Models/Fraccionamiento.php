@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Fraccionamiento extends Model
 {
     protected $table = 'fraccionamientos';
+    protected $hidden = ['stripe_billing_customer_id'];
 
     protected $fillable = [
         'nombre',

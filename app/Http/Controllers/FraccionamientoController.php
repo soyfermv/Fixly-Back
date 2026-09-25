@@ -33,14 +33,16 @@ class FraccionamientoController extends Controller
             'telefono_contacto'     => 'nullable|string',
             'email_contacto'        => 'nullable|email',
             'telefono_emergencia'   => 'nullable|string|max:15',
-            'id_plan'               => 'nullable|integer',
+            'id_plan'               => 'prohibited',
+            'plan_expires_at'       => 'prohibited',
+            'stripe_billing_customer_id' => 'prohibited',
             'activo'                => 'nullable|boolean',
         ]);
 
         $usuario = $request->user();
         $fraccionamiento = Fraccionamiento::findOrFail($usuario->id_fraccionamiento);
 
-        $fraccionamiento->update($request->all());
+        $fraccionamiento->update($request->except(['id_plan', 'plan_expires_at', 'stripe_billing_customer_id']));
 
         Bitacora::registrar(2, "Se actualizaron los datos generales del fraccionamiento: {$fraccionamiento->nombre}");
 

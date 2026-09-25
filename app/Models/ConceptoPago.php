@@ -20,6 +20,31 @@ class ConceptoPago extends Model
         'activo',
     ];
 
+    // Comparte el concepto entre el seeder y los cargos, sin mezclar fraccionamientos.
+    public static function paraReportes(int $fraccionamientoId): self
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($fraccionamientoId) {
+            Fraccionamiento::whereKey($fraccionamientoId)->lockForUpdate()->firstOrFail();
+
+            // Se conserva también la grafía del seeder anterior para reutilizar sus registros.
+            $existente = static::where('id_fraccionamiento', $fraccionamientoId)
+                ->whereIn('nombre', ['Comisión por gestion de reporte', 'Comisión por gestión de reporte'])
+                ->orderBy('id')->first();
+
+            return $existente ?? static::firstOrCreate([
+                'id_fraccionamiento' => $fraccionamientoId,
+                'nombre' => 'Comisión por gestión de reporte',
+            ], [
+                'descripcion' => 'Comisión generada por la gestión del reporte emitido.',
+                'monto_base' => 0,
+                'periodicidad' => 'unico',
+                'dias_gracia' => 5,
+                'recargo' => 0,
+                'activo' => true,
+            ]);
+        });
+    }
+
     protected function casts(): array
     {
         return [

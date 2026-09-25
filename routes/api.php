@@ -28,6 +28,7 @@ use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
+use App\Http\Controllers\SuscripcionController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +39,7 @@ Route::matched(function () {
 /** @var \Illuminate\Foundation\Http\Kernel $kernel */
     $kernel = app(\Illuminate\Contracts\Http\Kernel::class);
     $kernel->prependMiddleware(new class {
-        public function handle($request, $next) {
+        public function handle(Request $request, \Closure $next) {
             $response = $next($request);
             
             if ($response instanceof \Illuminate\Http\JsonResponse) {
@@ -62,10 +63,10 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 // Usuarios
-Route::apiResource('usuarios', UsuarioController::class)->middleware('auth:sanctum');
+Route::apiResource('usuarios', UsuarioController::class)->middleware(['auth:sanctum', 'can:administrar']);
 
 // Roles
-Route::prefix('roles')->middleware('auth:sanctum')->group(function () {
+Route::prefix('roles')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [RolController::class, 'index']);
     Route::post('/', [RolController::class, 'store']);
     Route::get('/{id}', [RolController::class, 'show']);
@@ -74,7 +75,7 @@ Route::prefix('roles')->middleware('auth:sanctum')->group(function () {
 });
 
 // Permisos
-Route::prefix('permisos')->middleware('auth:sanctum')->group(function () {
+Route::prefix('permisos')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [PermisosController::class, 'index']);
     Route::post('/', [PermisosController::class, 'store']);
     Route::get('/{id}', [PermisosController::class, 'show']);
@@ -115,8 +116,19 @@ Route::middleware('auth:sanctum')->group(function () {
 
 // Planes
 Route::get('/planes', function() {
-    return response()->json(Plan::all());
+    return response()->json(Plan::where('activo', true)->with('features.feature')->get());
 });
+
+// Facturación de Fixly a los administradores, independiente de los pagos de residentes.
+Route::prefix('suscripcion')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
+    Route::get('/', [SuscripcionController::class, 'show']);
+    Route::post('/mejora/cotizar', [SuscripcionController::class, 'cotizarMejora'])->middleware('throttle:10,1');
+    Route::post('/mejora/confirmar', [SuscripcionController::class, 'confirmarMejora'])->middleware('throttle:10,1');
+    Route::post('/reconciliar', [SuscripcionController::class, 'reconciliar'])->middleware('throttle:20,1');
+    Route::post('/checkout', [SuscripcionController::class, 'checkout'])->middleware('throttle:10,1');
+    Route::post('/portal', [SuscripcionController::class, 'portal'])->middleware('throttle:10,1');
+});
+Route::post('/suscripcion/webhook', [SuscripcionController::class, 'webhook']);
 
 // Estatus del lote
 Route::middleware('auth:sanctum')->group(function () {
@@ -179,7 +191,7 @@ Route::prefix('seguimiento-reporte')->middleware('auth:sanctum')->group(function
 });
 
 // Residentes
-Route::prefix('residentes')->middleware('auth:sanctum')->group(function () {
+Route::prefix('residentes')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [ResidenteController::class, 'index']);
     Route::post('/', [ResidenteController::class, 'store']);
     Route::get('/{id}', [ResidenteController::class, 'show']);
@@ -200,21 +212,21 @@ Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
 });
 
 // Cargos
-Route::prefix('cargos')->middleware('auth:sanctum')->group(function () {
+Route::prefix('cargos')->middleware(['auth:sanctum', 'can:consultar-finanzas'])->group(function () {
     Route::get('/', [CargoController::class, 'index']);
-    Route::post('/', [CargoController::class, 'store']);
+    Route::post('/', [CargoController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [CargoController::class, 'show']);
-    Route::put('/{id}', [CargoController::class, 'update']);
-    Route::delete('/{id}', [CargoController::class, 'destroy']);
+    Route::put('/{id}', [CargoController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [CargoController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Pagos (Registros)
-Route::prefix('pagos')->middleware('auth:sanctum')->group(function () {
+Route::prefix('pagos')->middleware(['auth:sanctum', 'can:consultar-finanzas'])->group(function () {
     Route::get('/', [PagoController::class, 'index']);
-    Route::post('/', [PagoController::class, 'store']);
+    Route::post('/', [PagoController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [PagoController::class, 'show']);
-    Route::put('/{id}', [PagoController::class, 'update']);
-    Route::delete('/{id}', [PagoController::class, 'destroy']);
+    Route::put('/{id}', [PagoController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [PagoController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Pagos con tarjeta para residentes. La confirmación llega por webhook de Stripe.

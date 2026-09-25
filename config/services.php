@@ -44,4 +44,11 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
+    // Credenciales de la empresa que cobra los planes de Fixly.
+    'stripe_billing' => [
+        'secret' => env('STRIPE_BILLING_SECRET'),
+        'webhook_secret' => env('STRIPE_BILLING_WEBHOOK_SECRET'),
+        'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+    ],
+
 ];

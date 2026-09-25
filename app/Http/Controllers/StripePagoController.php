@@ -32,7 +32,7 @@ class StripePagoController extends Controller
                 ->where('id_usuario', $usuario->id)
                 ->where('id_fraccionamiento', $usuario->id_fraccionamiento)
                 ->where('activo', true)
-                ->whereIn('estatus', ['pendiente', 'vencido'])
+                ->whereIn('estatus', ['pendiente', 'vencido', 'pagado'])
                 ->lockForUpdate()
                 ->first();
 
@@ -42,20 +42,34 @@ class StripePagoController extends Controller
                 ], 404);
             }
 
-            if ($cargo->pagos()->where('activo', true)->exists()) {
+            if ($cargo->estatus === 'pagado' || $cargo->pagos()->where('activo', true)->exists()) {
                 return response()->json([
+                    'status' => 'succeeded',
                     'message' => 'Este cargo ya tiene un pago registrado.',
-                ], 422);
+                ]);
             }
 
             try {
-                if ($cargo->stripe_payment_intent_id && $cargo->stripe_payment_status === 'requires_payment_method') {
-                    $paymentIntent = $stripePagoService->retrievePaymentIntent($cargo->stripe_payment_intent_id);
-                } else {
+                // El estado local puede estar atrasado si no llegó el webhook.
+                $paymentIntent = $cargo->stripe_payment_intent_id
+                    ? $stripePagoService->retrievePaymentIntent($cargo->stripe_payment_intent_id)
+                    : null;
+                if (!$paymentIntent || $paymentIntent->status === 'canceled') {
                     $paymentIntent = $stripePagoService->createPaymentIntent($cargo);
                     $cargo->update([
                         'stripe_payment_intent_id' => $paymentIntent->id,
                         'stripe_payment_status' => $paymentIntent->status,
+                    ]);
+                }
+                if ($paymentIntent->status === 'succeeded') {
+                    $stripePagoService->confirmSuccessfulPayment($paymentIntent);
+                    return response()->json(['status' => 'succeeded', 'message' => 'El pago ya fue confirmado.']);
+                }
+                $cargo->update(['stripe_payment_status' => $paymentIntent->status]);
+                if (!in_array($paymentIntent->status, ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)) {
+                    return response()->json([
+                        'status' => $paymentIntent->status,
+                        'message' => 'Tu pago está pendiente de confirmación. No realices otro pago.',
                     ]);
                 }
             } catch (\Throwable $exception) {

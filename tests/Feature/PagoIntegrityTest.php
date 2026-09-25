@@ -95,6 +95,54 @@ class PagoIntegrityTest extends TestCase
         $this->assertDatabaseCount('pagos', 1);
     }
 
+    private function prepararIntentResidente(string $status): \Mockery\MockInterface
+    {
+        DB::table('roles')->insert(['id' => 2, 'nombre' => 'Residente', 'descripcion' => 'Residente']);
+        $this->usuario->update(['id_rol' => 2]);
+        Sanctum::actingAs($this->usuario);
+        DB::table('cargos')->where('id', $this->cargoId)->update([
+            'stripe_payment_intent_id' => 'pi_recuperado', 'stripe_payment_status' => 'requires_payment_method',
+        ]);
+        $intent = \Stripe\PaymentIntent::constructFrom([
+            'id' => 'pi_recuperado', 'status' => $status, 'amount' => 10000, 'amount_received' => 10000,
+            'currency' => 'mxn', 'client_secret' => 'secreto_de_prueba',
+            'metadata' => ['cargo_id' => (string) $this->cargoId],
+        ]);
+        $mock = \Mockery::mock(\App\Services\StripePagoService::class)->makePartial();
+        $mock->shouldReceive('retrievePaymentIntent')->once()->with('pi_recuperado')->andReturn($intent);
+        $mock->shouldNotReceive('createPaymentIntent');
+        $this->app->instance(\App\Services\StripePagoService::class, $mock);
+        return $mock;
+    }
+
+    public function test_recupera_pago_confirmado_sin_webhook_y_no_duplica(): void
+    {
+        $this->prepararIntentResidente('succeeded');
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/pagos/stripe/intent', ['id_cargo' => $this->cargoId])
+                ->assertOk()->assertJsonPath('status', 'succeeded')->assertJsonMissingPath('client_secret');
+        }
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'estatus' => 'pagado']);
+        $this->assertDatabaseHas('pagos', ['id_cargo' => $this->cargoId, 'referencia' => 'pi_recuperado', 'monto' => 100]);
+        $this->assertDatabaseCount('pagos', 1);
+    }
+
+    public function test_intento_procesandose_no_abre_formulario_ni_crea_pago(): void
+    {
+        $this->prepararIntentResidente('processing');
+        $this->postJson('/api/pagos/stripe/intent', ['id_cargo' => $this->cargoId])
+            ->assertOk()->assertJsonPath('status', 'processing')->assertJsonMissingPath('client_secret');
+        $this->assertDatabaseCount('pagos', 0);
+    }
+
+    public function test_intento_pendiente_reutiliza_formulario(): void
+    {
+        $this->prepararIntentResidente('requires_payment_method');
+        $this->postJson('/api/pagos/stripe/intent', ['id_cargo' => $this->cargoId])
+            ->assertOk()->assertJsonPath('client_secret', 'secreto_de_prueba');
+        $this->assertDatabaseCount('pagos', 0);
+    }
+
     public function test_rejects_overpayment(): void
     {
         $this->postJson('/api/pagos', [

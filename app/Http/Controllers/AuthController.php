@@ -34,6 +34,10 @@ class AuthController extends Controller
             $usuario->id_fraccionamiento = $fraccionamiento->id;
             $usuario->id_rol = 1;
             $usuario->activo = true;
+            $usuario->terminos_aceptados_at = now();
+            $usuario->privacidad_aceptada_at = $usuario->terminos_aceptados_at;
+            $usuario->terminos_version = config('legal.terminos_version');
+            $usuario->privacidad_version = config('legal.privacidad_version');
             $usuario->save();
 
             DB::commit();
@@ -42,6 +46,7 @@ class AuthController extends Controller
 
             $token = $usuario->createToken('auth_token')->plainTextToken;
             $fraccionamiento->load('plan.features.feature');
+            $fraccionamiento->setRelation('plan', app(\App\Services\PlanService::class)->planVigente($fraccionamiento));
 
             return response()->json([
             'message'         => 'Registro exitoso',
@@ -88,6 +93,7 @@ class AuthController extends Controller
         //}
 
         $fraccionamiento = Fraccionamiento::with(['plan.features.feature'])->find($usuario->id_fraccionamiento);
+        $fraccionamiento->setRelation('plan', app(\App\Services\PlanService::class)->planVigente($fraccionamiento));
 
         $lote = DB::table('lotes_usuarios')
             ->where('id_usuario', $usuario->id)

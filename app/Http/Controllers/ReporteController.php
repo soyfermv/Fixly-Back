@@ -52,60 +52,62 @@ class ReporteController extends Controller
             $reporte->imagen = $cloudinary->subir($request->file('imagen'), 'reportes');
         }
 
-        $reporte->save();
+        return DB::transaction(function () use ($reporte, $request) {
+            $reporte->save();
 
-        // ── Notificar al residente que se registró su reporte ─────────────────
-        $usuarioCreador = $request->user();
+            // ── Notificar al residente que se registró su reporte ─────────────────
+            $usuarioCreador = $request->user();
 
-        if ($usuarioCreador->id_rol === 2) {
-            // Residente crea el reporte → notificar al residente
-            Notificacion::crearDeReporte(
-                idUsuario:     $reporte->id_usuario,
-                tituloReporte: $reporte->titulo,
-                estadoNuevo:   $reporte->estatus
-            );
-
-            // También notificar al admin del fraccionamiento
-            $admin = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
-                ->where('id_rol', 1)
-                ->first();
-
-            if ($admin) {
-                Notificacion::crearDeReporteParaAdmin(
-                    idAdmin:         $admin->id,
-                    tituloReporte:   $reporte->titulo,
-                    nombreResidente: $usuarioCreador->nombre . ' ' . $usuarioCreador->apellido_paterno
-                );
-            }
-        } else {
-            // Admin crea el reporte → notificar solo al residente del lote
-            $residente = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
-                ->where('id_rol', 2)
-                ->whereHas('lotes', fn($q) => $q->where('lotes.id', $reporte->id_lote))
-                ->first();
-
-            if ($residente) {
+            if ($usuarioCreador->id_rol === 2) {
+                // Residente crea el reporte → notificar al residente
                 Notificacion::crearDeReporte(
-                    idUsuario:     $residente->id,
+                    idUsuario:     $reporte->id_usuario,
                     tituloReporte: $reporte->titulo,
                     estadoNuevo:   $reporte->estatus
                 );
+
+                // También notificar al admin del fraccionamiento
+                $admin = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                    ->where('id_rol', 1)
+                    ->first();
+
+                if ($admin) {
+                    Notificacion::crearDeReporteParaAdmin(
+                        idAdmin:         $admin->id,
+                        tituloReporte:   $reporte->titulo,
+                        nombreResidente: $usuarioCreador->nombre . ' ' . $usuarioCreador->apellido_paterno
+                    );
+                }
+            } else {
+                // Admin crea el reporte → notificar solo al residente del lote
+                $residente = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                    ->where('id_rol', 2)
+                    ->whereHas('lotes', fn($q) => $q->where('lotes.id', $reporte->id_lote))
+                    ->first();
+
+                if ($residente) {
+                    Notificacion::crearDeReporte(
+                        idUsuario:     $residente->id,
+                        tituloReporte: $reporte->titulo,
+                        estadoNuevo:   $reporte->estatus
+                    );
+                }
             }
-        }
-        // ─────────────────────────────────────────────────────────────────────
+            // ─────────────────────────────────────────────────────────────────────
 
-        // Si ya nace resuelto → genera cargo
-        if (strtolower($reporte->estatus) === 'resuelto') {
-            Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
-            $this->generarCargoComision($reporte);
-        }
+            // Si ya nace resuelto → genera cargo
+            if (strtolower($reporte->estatus) === 'resuelto') {
+                Log::info("Generando cargo inicial - Reporte ID: " . $reporte->id);
+                $this->generarCargoComision($reporte);
+            }
 
-        Bitacora::registrar(1, "Se creó un nuevo reporte: {$reporte->titulo}");
+            Bitacora::registrar(1, "Se creó un nuevo reporte: {$reporte->titulo}");
 
-        return response()->json([
-            'message' => 'Reporte creado correctamente',
-            'reporte' => $reporte->load(['usuario', 'lote', 'seguimientos', 'tipoReporte']),
-        ], 201);
+            return response()->json([
+                'message' => 'Reporte creado correctamente',
+                'reporte' => $reporte->load(['usuario', 'lote', 'seguimientos', 'tipoReporte']),
+            ], 201);
+        });
     }
 
     public function show(Request $request, $id)
@@ -161,19 +163,21 @@ class ReporteController extends Controller
             $reporte->imagen = $cloudinary->subir($request->file('imagen'), 'reportes');
         }
 
-        $reporte->save();
+        return DB::transaction(function () use ($reporte, $estatusAnterior) {
+            $reporte->save();
 
-        // Si cambia a resuelto → generar cargo
-        if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
-            $this->generarCargoComision($reporte);
-        }
+            // Si cambia a resuelto → generar cargo
+            if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
+                $this->generarCargoComision($reporte);
+            }
 
-        Bitacora::registrar(2, "Se actualizaron los datos del reporte: {$reporte->titulo}");
+            Bitacora::registrar(2, "Se actualizaron los datos del reporte: {$reporte->titulo}");
 
-        return response()->json([
-            'message' => 'Reporte actualizado correctamente',
-            'reporte' => $reporte->load(['usuario', 'lote', 'seguimientos', 'tipoReporte']),
-        ]);
+            return response()->json([
+                'message' => 'Reporte actualizado correctamente',
+                'reporte' => $reporte->load(['usuario', 'lote', 'seguimientos', 'tipoReporte']),
+            ]);
+        });
     }
 
     public function destroy(Request $request, $id)
@@ -200,33 +204,7 @@ class ReporteController extends Controller
 
     private function generarCargoComision(Reporte $reporte): void
     {
-        $tipo = DB::table('tipo_reporte')
-            ->where('id', $reporte->id_tipo_reporte)
-            ->first();
-
-        if (!$tipo) {
-            \Log::error("No se encontró el tipo de reporte ID: " . $reporte->id_tipo_reporte);
-            return;
-        }
-
-        $cargo = new Cargo();
-        $cargo->id_usuario         = $reporte->id_usuario;
-        $cargo->id_lote            = $reporte->id_lote;
-        $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-        $cargo->id_concepto_pago   = null;
-        $cargo->origen             = 'reporte';
-        $cargo->monto              = (float) $tipo->comision;
-        $cargo->monto_recargo      = (float) $tipo->recargo;
-        $cargo->fecha_emision      = now();
-
-        $dias = (int) ($tipo->dias_vencimiento ?? 15);
-        $cargo->fecha_vencimiento  = now()->addDays($dias)->toDateString();
-
-        $cargo->estatus = 'pendiente';
-        $cargo->activo  = true;
-        $cargo->save();
-
-        \Log::info("Cargo generado - Reporte {$reporte->id} - Monto: {$cargo->monto}");
+        app(\App\Services\CargoReporteService::class)->generar($reporte);
     }
 
     public function reportesPorLote($id_lote)

@@ -3,20 +3,36 @@
 namespace App\Services;
 
 use App\Models\Fraccionamiento;
+use App\Models\Plan;
 use Illuminate\Support\Facades\Cache;
 
 class PlanService
 {
+    public function planVigente(Fraccionamiento $fraccionamiento): ?Plan
+    {
+        $plan = $fraccionamiento->plan;
+        if ($plan && (float) $plan->precio > 0
+            && (!$fraccionamiento->plan_expires_at || $fraccionamiento->plan_expires_at->isPast())) {
+            return Plan::where('slug', 'gratis')->where('activo', true)->first();
+        }
+
+        return $plan;
+    }
+
     /**
      * Obtiene todas las features del plan de un fraccionamiento.
      * Se cachea por 60 minutos para no repetir queries en cada request.
      */
     private function getFeatures(Fraccionamiento $fraccionamiento): array
     {
-        $cacheKey = "plan_features_{$fraccionamiento->id}";
+        $plan = $this->planVigente($fraccionamiento);
+        if (!$plan) {
+            return [];
+        }
+        $cacheKey = "plan_features_{$fraccionamiento->id}_{$plan->id}";
 
-        return Cache::remember($cacheKey, 3600, function () use ($fraccionamiento) {
-            return $fraccionamiento->plan
+        return Cache::remember($cacheKey, 3600, function () use ($plan) {
+            return $plan
                 ->features()
                 ->with('feature')
                 ->get()
@@ -63,5 +79,8 @@ class PlanService
     public function clearCache(Fraccionamiento $fraccionamiento): void
     {
         Cache::forget("plan_features_{$fraccionamiento->id}");
+        foreach (Plan::pluck('id') as $id) {
+            Cache::forget("plan_features_{$fraccionamiento->id}_{$id}");
+        }
     }
 }

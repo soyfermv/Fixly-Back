@@ -6,6 +6,8 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\ServiceProvider;
 use App\Services\PlanService;
+use App\Models\Usuario;
+use Illuminate\Support\Facades\Gate;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -16,6 +18,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Estos IDs corresponden a los roles usados en el registro y la interfaz.
+        Gate::define('administrar', fn (Usuario $usuario) =>
+            $usuario->activo && (int) $usuario->id_rol === 1
+        );
+        Gate::define('consultar-finanzas', fn (Usuario $usuario) =>
+            $usuario->activo && in_array((int) $usuario->id_rol, [1, 2], true)
+        );
+
         //Aqui esta el contenido que muestra el correo
         VerifyEmail::toMailUsing(function ($notifiable, $url) {
             return (new MailMessage)

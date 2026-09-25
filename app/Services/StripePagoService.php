@@ -21,12 +21,21 @@ class StripePagoService
 
     public function __construct(?StripeClient $stripe = null)
     {
-        $this->stripe = $stripe ?? new StripeClient(config('services.stripe.secret'));
+        if ($stripe !== null) {
+            $this->stripe = $stripe;
+            return;
+        }
+
+        $secret = config('services.stripe.secret');
+        abort_unless(is_string($secret) && trim($secret) !== '', 503,
+            'Falta configurar STRIPE_SECRET en el backend para los pagos de residentes.');
+
+        $this->stripe = new StripeClient(trim($secret));
     }
 
     public static function make(): self
     {
-        return new self(new StripeClient(config('services.stripe.secret')));
+        return new self();
     }
 
     public function createPaymentIntent(Cargo $cargo): PaymentIntent
@@ -55,6 +64,9 @@ class StripePagoService
 
     public function confirmSuccessfulPayment(PaymentIntent $paymentIntent): void
     {
+        if ($paymentIntent->status !== 'succeeded') {
+            throw new UnexpectedValueException('Stripe todavía no ha confirmado el pago.');
+        }
         $cargoId = $paymentIntent->metadata->cargo_id ?? null;
 
         if (!$cargoId) {

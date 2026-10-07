@@ -304,24 +304,22 @@ Route::get('/vapid-public-key', function () {
 // Ruta temporal
 Route::get('/run-migrations-xyz', function () {
     try {
-        // 1. Ejecutar migraciones
-        Artisan::call('migrate', ['--force' => true]);
+        // Reconstruye todas las tablas desde cero y ejecuta los seeders
+        Artisan::call('migrate:fresh', [
+            '--seed' => true,
+            '--force' => true,
+        ]);
         $outputMigrate = Artisan::output();
 
-        // 2. Ejecutar seeders (datos iniciales)
-        Artisan::call('db:seed', ['--force' => true]);
-        $outputSeed = Artisan::output();
-
-        // 3. Crear enlace simbólico de almacenamiento
+        // Enlace simbólico para almacenamiento
         Artisan::call('storage:link');
         $outputStorage = Artisan::output();
 
         return response()->json([
             'status' => 'éxito',
-            'mensaje' => 'Proceso completado correctamente',
+            'mensaje' => 'Base de datos migrada y sembrada correctamente',
             'detalles' => [
-                'migrate' => $outputMigrate,
-                'seed' => $outputSeed,
+                'migrate_fresh_with_seed' => $outputMigrate,
                 'storage_link' => $outputStorage,
             ]
         ]);

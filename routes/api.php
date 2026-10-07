@@ -31,6 +31,7 @@ use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\PushSubscriptionController;
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -287,7 +288,20 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
 });
 
-//Ruta temporal
+// Web Push Notifications
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe']);
+    Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
+});
+
+// Obtener clave pública VAPID para WebPush (PWA)
+Route::get('/vapid-public-key', function () {
+    return response()->json([
+        'publicKey' => config('webpush.vapid.public_key')
+    ]);
+});
+
+// Ruta temporal
 Route::get('/run-migrations-xyz', function () {
     try {
         \Illuminate\Support\Facades\Artisan::call('storage:link');

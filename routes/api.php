@@ -304,9 +304,32 @@ Route::get('/vapid-public-key', function () {
 // Ruta temporal
 Route::get('/run-migrations-xyz', function () {
     try {
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        return 'Enlace simbólico de almacenamiento creado con éxito.';
+        // 1. Ejecutar migraciones
+        Artisan::call('migrate', ['--force' => true]);
+        $outputMigrate = Artisan::output();
+
+        // 2. Ejecutar seeders (datos iniciales)
+        Artisan::call('db:seed', ['--force' => true]);
+        $outputSeed = Artisan::output();
+
+        // 3. Crear enlace simbólico de almacenamiento
+        Artisan::call('storage:link');
+        $outputStorage = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Proceso completado correctamente',
+            'detalles' => [
+                'migrate' => $outputMigrate,
+                'seed' => $outputSeed,
+                'storage_link' => $outputStorage,
+            ]
+        ]);
     } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500);
     }
 });

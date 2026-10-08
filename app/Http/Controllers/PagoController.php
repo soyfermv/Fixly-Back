@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Pago;
 use App\Models\Cargo;
 use App\Models\Bitacora;
+use App\Models\Usuario;
+use App\Notifications\PagoConfirmadoNotification;
+use App\Notifications\NuevoCargoNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -84,16 +87,20 @@ class PagoController extends Controller
 
             $concepto = $pago->cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote     = $pago->cargo->lote?->numero ?? 'N/A';
-            $admins = \App\Models\Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            
+            $admins = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->where('id_rol', 1)
                 ->get();
-            $dueño = \App\Models\Usuario::whereHas('lotes', function ($q) use ($pago) {
+
+            $dueño = Usuario::whereHas('lotes', function ($q) use ($pago) {
                 $q->where('lotes.id', $pago->cargo->id_lote);
             })->first();
 
             $nombreDueño = $dueño
                 ? "{$dueño->nombre} {$dueño->apellido_paterno}"
                 : 'N/A';
+
+            // 1. Notificar a los administradores (BD in-app + WebPush)
             foreach ($admins as $admin) {
                 \App\Models\Notificacion::crearDePagoParaAdmin(
                     idAdmin: $admin->id,
@@ -102,7 +109,22 @@ class PagoController extends Controller
                     lote: $lote,
                     dueño: $nombreDueño
                 );
+
+                $admin->notify(new PagoConfirmadoNotification(
+                    "{$concepto} (Lote {$lote})",
+                    (float) $pago->monto
+                ));
             }
+
+            // 2. Notificar al residente la confirmación de su pago (WebPush)
+            $residente = Usuario::find($pago->id_usuario);
+            if ($residente) {
+                $residente->notify(new PagoConfirmadoNotification(
+                    $concepto,
+                    (float) $pago->monto
+                ));
+            }
+
             Bitacora::registrar(
                 1,
                 "Se registró un pago de $ {$pago->monto} via {$pago->metodo_pago} para '{$concepto}' del lote {$lote} perteneciente a {$nombreDueño}"

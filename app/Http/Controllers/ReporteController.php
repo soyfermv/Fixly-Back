@@ -7,6 +7,9 @@ use App\Models\Reporte;
 use App\Models\Cargo;
 use App\Models\Bitacora;
 use App\Models\Notificacion;
+use App\Models\Usuario;
+use App\Notifications\EstadoReporteNotification;
+use App\Notifications\NuevoCargoNotification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -59,15 +62,17 @@ class ReporteController extends Controller
             $usuarioCreador = $request->user();
 
             if ($usuarioCreador->id_rol === 2) {
-                // Residente crea el reporte → notificar al residente
+                // Residente crea el reporte → notificar al residente (BD + WebPush)
                 Notificacion::crearDeReporte(
                     idUsuario:     $reporte->id_usuario,
                     tituloReporte: $reporte->titulo,
                     estadoNuevo:   $reporte->estatus
                 );
 
+                $usuarioCreador->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
+
                 // También notificar al admin del fraccionamiento
-                $admin = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                $admin = Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
                     ->where('id_rol', 1)
                     ->first();
 
@@ -77,10 +82,12 @@ class ReporteController extends Controller
                         tituloReporte:   $reporte->titulo,
                         nombreResidente: $usuarioCreador->nombre . ' ' . $usuarioCreador->apellido_paterno
                     );
+
+                    $admin->notify(new EstadoReporteNotification($reporte, "Nuevo reporte de {$usuarioCreador->nombre}"));
                 }
             } else {
                 // Admin crea el reporte → notificar solo al residente del lote
-                $residente = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                $residente = Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
                     ->where('id_rol', 2)
                     ->whereHas('lotes', fn($q) => $q->where('lotes.id', $reporte->id_lote))
                     ->first();
@@ -91,6 +98,8 @@ class ReporteController extends Controller
                         tituloReporte: $reporte->titulo,
                         estadoNuevo:   $reporte->estatus
                     );
+
+                    $residente->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
                 }
             }
             // ─────────────────────────────────────────────────────────────────────
@@ -166,6 +175,20 @@ class ReporteController extends Controller
         return DB::transaction(function () use ($reporte, $estatusAnterior) {
             $reporte->save();
 
+            // ── Notificar cambio de estatus al residente ───────────────────────
+            if ($estatusAnterior !== $reporte->estatus) {
+                $residente = $reporte->usuario;
+                if ($residente) {
+                    Notificacion::crearDeReporte(
+                        idUsuario:     $residente->id,
+                        tituloReporte: $reporte->titulo,
+                        estadoNuevo:   $reporte->estatus
+                    );
+
+                    $residente->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
+                }
+            }
+
             // Si cambia a resuelto → generar cargo
             if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
                 $this->generarCargoComision($reporte);
@@ -205,6 +228,16 @@ class ReporteController extends Controller
     private function generarCargoComision(Reporte $reporte): void
     {
         app(\App\Services\CargoReporteService::class)->generar($reporte);
+
+        // Notificar al residente el nuevo cargo asignado por resolución de reporte
+        $residente = $reporte->usuario;
+        if ($residente) {
+            $residente->notify(new NuevoCargoNotification(
+                "Comisión por Gestión de Reporte",
+                200.00,
+                "Resolución de reporte: {$reporte->titulo}"
+            ));
+        }
     }
 
     public function reportesPorLote($id_lote)

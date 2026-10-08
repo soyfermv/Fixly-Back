@@ -21,7 +21,7 @@ return new class extends Migration
                     $table->unique('id_cargo_activo', 'pagos_unico_cargo_activo');
                 });
             } else {
-                // Para MySQL / MariaDB
+                // Para MySQL
                 Schema::table('pagos', function (Blueprint $table) {
                     $table->unsignedBigInteger('id_cargo_activo')
                         ->nullable()

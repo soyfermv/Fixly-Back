@@ -301,7 +301,7 @@ Route::get('/vapid-public-key', function () {
     ]);
 });
 
-// Ruta temporal
+// Ruta temporal (migraciones y seeders fresh)
 Route::get('/run-migrations-xyz', function () {
     try {
         // Reconstruye todas las tablas desde cero y ejecuta los seeders
@@ -328,6 +328,30 @@ Route::get('/run-migrations-xyz', function () {
             'status' => 'error',
             'mensaje' => $e->getMessage(),
             'trace' => $e->getTraceAsString()
+        ], 500);
+    }
+});
+
+// Ruta temporal (migraciones)
+Route::get('/run-only-migrations-xyz', function () {
+    try {
+        Artisan::call('migrate', [
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Migraciones ejecutadas correctamente',
+            'detalles' => [
+                'migrate' => $outputMigrate,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
         ], 500);
     }
 });

@@ -143,6 +143,15 @@ class PagoIntegrityTest extends TestCase
         $this->assertDatabaseCount('pagos', 0);
     }
 
+    public function test_intento_historico_conserva_importe_original_aunque_el_cargo_cambie(): void
+    {
+        $this->prepararIntentResidente('requires_payment_method');
+        DB::table('cargos')->where('id', $this->cargoId)->update(['monto' => 120]);
+        $this->postJson('/api/pagos/stripe/intent', ['id_cargo' => $this->cargoId])
+            ->assertOk()->assertJsonPath('amount', 100)->assertJsonPath('stripe_account_id', null);
+        $this->assertDatabaseHas('intentos_pago_stripe', ['id_cargo' => $this->cargoId, 'importe_centavos' => 10000, 'legacy' => true]);
+    }
+
     public function test_rejects_overpayment(): void
     {
         $this->postJson('/api/pagos', [

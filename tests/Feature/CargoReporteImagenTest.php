@@ -90,4 +90,16 @@ class CargoReporteImagenTest extends TestCase
         $this->assertDatabaseCount('seguimiento_reporte', 0);
         $this->assertDatabaseCount('cargos', 0);
     }
+
+    public function test_reabrir_y_resolver_no_duplica_cargo(): void
+    {
+        $this->seguimiento('resuelto')->assertCreated();
+        $this->seguimiento('abierto')->assertCreated();
+        $this->putJson('/api/reportes/'.$this->reporte->id, ['estatus' => 'resuelto'])->assertOk();
+        $this->assertDatabaseCount('cargos', 1);
+        $cargo = Cargo::sole();
+        $this->assertSame($this->reporte->id, $cargo->id_reporte);
+        $this->assertSame('80.00', $cargo->pago_total);
+        $this->assertSame(now()->addDays(10)->toDateString(), $cargo->fecha_vencimiento->toDateString());
+    }
 }

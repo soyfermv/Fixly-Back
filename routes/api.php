@@ -29,8 +29,8 @@ use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\PushSubscriptionController;
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -264,12 +264,6 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
     Route::post('/', [PerfilController::class, 'update']);
 });
 
-// Ruta para disparar cargos asignados en conceptos de pago
-Route::get('/disparar-cargos-test', function () {
-    \App\Jobs\GenerarCargosRecurrentes::dispatch();
-    return "Job disparado. Revisa la tabla de cargos en un momento.";
-});
-
 // Ruta notificacion para residente 
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [NotificacionController::class, 'index']);
@@ -287,12 +281,23 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
 });
 
-//Ruta temporal
-Route::get('/run-migrations-xyz', function () {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        return 'Enlace simbólico de almacenamiento creado con éxito.';
-    } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
-    }
+// Web Push Notifications
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe']);
+    Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
 });
+
+// Obtener clave pública VAPID para WebPush (PWA)
+Route::get('/vapid-public-key', function () {
+    return response()->json([
+        'publicKey' => config('webpush.vapid.public_key')
+    ]);
+});
+
+// Conexión de la cuenta Stripe del fraccionamiento, sin exponer claves secretas.
+Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
+    Route::get('/', [\App\Http\Controllers\StripeConnectController::class, 'show']);
+    Route::post('/onboarding', [\App\Http\Controllers\StripeConnectController::class, 'onboarding'])->middleware('throttle:10,1');
+    Route::post('/reconciliar', [\App\Http\Controllers\StripeConnectController::class, 'reconciliar'])->middleware('throttle:20,1');
+});
+Route::post('/stripe-connect/webhook', [\App\Http\Controllers\StripeConnectController::class, 'webhook']);

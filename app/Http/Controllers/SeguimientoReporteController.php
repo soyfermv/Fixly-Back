@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\SeguimientoReporte;
 use App\Models\Reporte;
-use App\Models\Cargo;
 use App\Models\Bitacora;
 use App\Models\Notificacion;
 use Illuminate\Support\Facades\Storage;
@@ -41,6 +40,7 @@ class SeguimientoReporteController extends Controller
             $reporte = Reporte::whereKey($request->id_reporte)
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->lockForUpdate()->firstOrFail();
+
             $seguimiento = SeguimientoReporte::create([
                 'id_reporte'          => $request->id_reporte,
                 'id_usuario'          => $request->user()->id,
@@ -51,16 +51,21 @@ class SeguimientoReporteController extends Controller
                 'fecha_actualizacion' => now(),
             ]);
 
-            $estatusAnterior = $reporte->estatus;
+            $estatusAnterior = trim(strtolower($reporte->estatus ?? ''));
+            $estatusNuevo    = trim(strtolower($request->estatus));
+
             $reporte->estatus = $request->estatus;
             $reporte->save();
+
+            // Notificar en app al residente
             Notificacion::crearDeReporte(
                 idUsuario: $reporte->id_usuario,
                 tituloReporte: $reporte->titulo,
                 estadoNuevo: $request->estatus
             );
 
-            if ($estatusAnterior !== 'resuelto' && $reporte->estatus === 'resuelto') {
+            // Generar cargo cuando cambia a 'resuelto'
+            if ($estatusAnterior !== 'resuelto' && $estatusNuevo === 'resuelto') {
                 $cargo = app(\App\Services\CargoReporteService::class)->generar($reporte);
                 if ($cargo) {
                     Bitacora::registrar(
@@ -68,6 +73,19 @@ class SeguimientoReporteController extends Controller
                         "Se generó cargo de $ {$cargo->monto} por resolución de reporte: '{$reporte->titulo}'",
                         $reporte->id_fraccionamiento
                     );
+                    $residente = $reporte->usuario;
+                    if ($residente) {
+                        Notificacion::crearDePago(
+                            idUsuario: $residente->id,
+                            concepto: "Comisión por reporte: {$reporte->titulo}",
+                            monto: (float) $cargo->monto
+                        );
+                        $residente->notify(new \App\Notifications\NuevoCargoNotification(
+                            "Comisión por Gestión de Reporte",
+                            (float) $cargo->monto,
+                            "Resolución de reporte: {$reporte->titulo}"
+                        ));
+                    }
                 }
             }
 

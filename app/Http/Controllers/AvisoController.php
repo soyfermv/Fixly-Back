@@ -7,6 +7,8 @@ use App\Models\Aviso;
 use App\Models\Notificacion;
 use App\Models\Bitacora;
 use App\Models\Usuario;
+use App\Notifications\NuevoAvisoNotification;
+use Illuminate\Support\Facades\Notification;
 
 class AvisoController extends Controller
 {
@@ -38,12 +40,13 @@ class AvisoController extends Controller
         $aviso->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $aviso->save();
 
-        // ── Notificar a todos los residentes del fraccionamiento ──────────────
+        // ── Obtenemos los residentes activos del fraccionamiento ──────────────
         $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->where('id_rol', 2)
             ->where('activo', 1)
             ->get();
 
+        // 1. Guardar en la tabla de notificaciones de la BD (para la campana in-app)
         foreach ($residentes as $residente) {
             Notificacion::crearDeAviso(
                 idUsuario:        $residente->id,
@@ -51,6 +54,9 @@ class AvisoController extends Controller
                 descripcionAviso: $request->descripcion
             );
         }
+
+        // 2. Enviar la notificación Push a los celulares/dispositivos suscritos
+        Notification::send($residentes, new NuevoAvisoNotification($request->titulo, $request->descripcion));
         // ─────────────────────────────────────────────────────────────────────
 
         Bitacora::registrar(1, "Se publicó un nuevo aviso: {$aviso->titulo}");

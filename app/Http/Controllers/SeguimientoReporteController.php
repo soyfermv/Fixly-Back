@@ -98,7 +98,7 @@ class SeguimientoReporteController extends Controller
                     $cargo->estatus            = 'pendiente';
                     $cargo->activo             = true;
 
-                    if (\Illuminate\Support\Schema::hasColumn('cargos', 'concepto')) {
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('cargos', 'concepto')) {
                         $cargo->concepto = "Comisión por resolución de reporte: {$reporte->titulo}";
                     }
 

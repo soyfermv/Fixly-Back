@@ -8,27 +8,40 @@ class PushSubscriptionController extends Controller
 {
     public function subscribe(Request $request)
     {
-        $this->validate($request, [
+        $request->validate([
             'endpoint' => 'required',
             'keys.auth' => 'required',
             'keys.p256dh' => 'required'
         ]);
 
+        $user = $request->user();
+
+        if (!$user) {
+            return response()->json(['message' => 'Usuario no autenticado.'], 401);
+        }
+
         $endpoint = $request->endpoint;
-        $key = $request->keys['p256dh'];
-        $token = $request->keys['auth'];
+        $key = $request->input('keys.p256dh');
+        $token = $request->input('keys.auth');
+        $encoding = $request->input('contentEncoding', 'aesgcm');
 
         // Guarda o actualiza la suscripción del usuario autenticado
-        $request->user()->updatePushSubscription($endpoint, $key, $token);
+        $user->updatePushSubscription($endpoint, $key, $token, $encoding);
 
         return response()->json(['message' => 'Suscripción Push guardada correctamente.'], 200);
     }
 
     public function unsubscribe(Request $request)
     {
-        $this->validate($request, ['endpoint' => 'required']);
+        $request->validate([
+            'endpoint' => 'required'
+        ]);
 
-        $request->user()->deletePushSubscription($request->endpoint);
+        $user = $request->user();
+
+        if ($user) {
+            $user->deletePushSubscription($request->endpoint);
+        }
 
         return response()->json(['message' => 'Suscripción eliminada.'], 200);
     }

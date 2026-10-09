@@ -7,6 +7,9 @@ use App\Models\Reporte;
 use App\Models\Cargo;
 use App\Models\Bitacora;
 use App\Models\Notificacion;
+use App\Models\Usuario;
+use App\Notifications\EstadoReporteNotification;
+use App\Notifications\NuevoCargoNotification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -59,15 +62,17 @@ class ReporteController extends Controller
             $usuarioCreador = $request->user();
 
             if ($usuarioCreador->id_rol === 2) {
-                // Residente crea el reporte → notificar al residente
+                // Residente crea el reporte → notificar al residente (BD + WebPush)
                 Notificacion::crearDeReporte(
                     idUsuario:     $reporte->id_usuario,
                     tituloReporte: $reporte->titulo,
                     estadoNuevo:   $reporte->estatus
                 );
 
+                $usuarioCreador->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
+
                 // También notificar al admin del fraccionamiento
-                $admin = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                $admin = Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
                     ->where('id_rol', 1)
                     ->first();
 
@@ -77,10 +82,12 @@ class ReporteController extends Controller
                         tituloReporte:   $reporte->titulo,
                         nombreResidente: $usuarioCreador->nombre . ' ' . $usuarioCreador->apellido_paterno
                     );
+
+                    $admin->notify(new EstadoReporteNotification($reporte, "Nuevo reporte de {$usuarioCreador->nombre}"));
                 }
             } else {
                 // Admin crea el reporte → notificar solo al residente del lote
-                $residente = \App\Models\Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
+                $residente = Usuario::where('id_fraccionamiento', $reporte->id_fraccionamiento)
                     ->where('id_rol', 2)
                     ->whereHas('lotes', fn($q) => $q->where('lotes.id', $reporte->id_lote))
                     ->first();
@@ -91,6 +98,8 @@ class ReporteController extends Controller
                         tituloReporte: $reporte->titulo,
                         estadoNuevo:   $reporte->estatus
                     );
+
+                    $residente->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
                 }
             }
             // ─────────────────────────────────────────────────────────────────────
@@ -166,6 +175,20 @@ class ReporteController extends Controller
         return DB::transaction(function () use ($reporte, $estatusAnterior) {
             $reporte->save();
 
+            // ── Notificar cambio de estatus al residente ───────────────────────
+            if ($estatusAnterior !== $reporte->estatus) {
+                $residente = $reporte->usuario;
+                if ($residente) {
+                    Notificacion::crearDeReporte(
+                        idUsuario:     $residente->id,
+                        tituloReporte: $reporte->titulo,
+                        estadoNuevo:   $reporte->estatus
+                    );
+
+                    $residente->notify(new EstadoReporteNotification($reporte, $reporte->estatus));
+                }
+            }
+
             // Si cambia a resuelto → generar cargo
             if (strtolower($estatusAnterior) !== 'resuelto' && strtolower($reporte->estatus) === 'resuelto') {
                 $this->generarCargoComision($reporte);
@@ -204,7 +227,71 @@ class ReporteController extends Controller
 
     private function generarCargoComision(Reporte $reporte): void
     {
-        app(\App\Services\CargoReporteService::class)->generar($reporte);
+        try {
+            // 1. Identificar el lote del reporte o el lote del residente
+            $idLote = $reporte->id_lote;
+            $idUsuario = $reporte->id_usuario;
+
+            if (!$idLote && $idUsuario) {
+                $loteUsuario = DB::table('lotes_usuarios')
+                    ->where('id_usuario', $idUsuario)
+                    ->where('activo', 1)
+                    ->first();
+                $idLote = $loteUsuario?->id_lote;
+            }
+
+            if (!$idLote) {
+                Log::warning("No se generó cargo para el reporte ID {$reporte->id}: No se encontró un id_lote asociado.");
+                return;
+            }
+
+            // 2. Determinar monto
+            $monto = $reporte->tipoReporte?->costo ?? $reporte->tipoReporte?->monto ?? 200.00;
+            if ($monto <= 0) {
+                $monto = 200.00;
+            }
+
+            // 3. Crear el cargo
+            $cargo = new Cargo();
+            $cargo->id_lote            = $idLote;
+            $cargo->id_usuario         = $idUsuario;
+            $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
+            $cargo->monto              = $monto;
+            $cargo->pago_total         = $monto;
+            $cargo->fecha_emision      = now();
+            $cargo->fecha_vencimiento  = now()->addDays(15);
+            $cargo->origen             = 'reporte';
+            $cargo->estatus            = 'pendiente';
+            $cargo->activo             = true;
+
+            // Asignación de concepto opcional / genérico
+            if (\Illuminate\Support\Schema::hasColumn('cargos', 'concepto')) {
+                $cargo->concepto = "Comisión por resolución de reporte: {$reporte->titulo}";
+            }
+
+            $cargo->save();
+
+            Log::info("Cargo generado exitosamente. ID Cargo: {$cargo->id} para el Reporte ID: {$reporte->id}");
+
+            // 4. Notificación al Residente
+            $residente = $reporte->usuario ?? Usuario::find($idUsuario);
+            if ($residente) {
+                \App\Models\Notificacion::crearDePago(
+                    idUsuario: $residente->id,
+                    concepto:  "Comisión por reporte: {$reporte->titulo}",
+                    monto:     (float) $monto
+                );
+
+                $residente->notify(new NuevoCargoNotification(
+                    "Comisión por Gestión de Reporte",
+                    (float) $monto,
+                    "Resolución de reporte: {$reporte->titulo}"
+                ));
+            }
+
+        } catch (\Exception $e) {
+            Log::error("Error al generar cargo de comisión en Reporte ID {$reporte->id}: " . $e->getMessage());
+        }
     }
 
     public function reportesPorLote($id_lote)

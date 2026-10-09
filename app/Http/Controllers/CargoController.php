@@ -5,22 +5,40 @@ namespace App\Http\Controllers;
 use App\Models\Cargo;
 use App\Models\Bitacora;
 use App\Models\ConceptoPago;
+use App\Models\Usuario;
+use App\Notifications\NuevoCargoNotification;
 use Illuminate\Http\Request;
 
 class CargoController extends Controller
 {
     public function index(Request $request)
     {
-        $cargos = Cargo::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->with(['usuario', 'lote', 'conceptoPago'])
-            ->get()
-            ->map(function ($cargo) {
-                $cargo->sincronizarEstatusPorVencimiento();
-                if (is_null($cargo->pago_total)) {
-                    $cargo->pago_total = $cargo->monto;
-                }
-                return $cargo;
-            });
+        $usuario = $request->user();
+        $query = Cargo::where('id_fraccionamiento', $usuario->id_fraccionamiento)
+            ->with(['usuario', 'lote', 'conceptoPago']);
+
+        // Si el usuario es Residente (Rol 2), filtrar únicamente por los cargos de su lote
+        if ($usuario->id_rol == 2) {
+            $loteUsuario = \Illuminate\Support\Facades\DB::table('lotes_usuarios')
+                ->where('id_usuario', $usuario->id)
+                ->where('activo', 1)
+                ->first();
+
+            if ($loteUsuario) {
+                $query->where('id_lote', $loteUsuario->id_lote);
+            } else {
+                // Si no tiene lote activo asociado, no devuelve cargos
+                return response()->json([]);
+            }
+        }
+
+        $cargos = $query->get()->map(function ($cargo) {
+            $cargo->sincronizarEstatusPorVencimiento();
+            if (is_null($cargo->pago_total)) {
+                $cargo->pago_total = $cargo->monto;
+            }
+            return $cargo;
+        });
 
         return response()->json($cargos);
     }
@@ -59,12 +77,24 @@ class CargoController extends Controller
         $lote     = $cargo->lote?->numero ?? 'N/A';
 
         Bitacora::registrar(1, "Se generó un cargo de $ {$cargo->monto} por concepto de '{$concepto}' al lote {$lote}");
-        // Notificar al residente del lote
+        
+        // 1. Notificar en la base de datos (campana in-app)
         \App\Models\Notificacion::crearDePago(
             idUsuario: $cargo->id_usuario,
             concepto:  $concepto,
             monto:     (float) $cargo->monto
         );
+
+        // 2. Notificación Push al celular del residente
+        $residente = Usuario::find($cargo->id_usuario);
+        if ($residente) {
+            $residente->notify(new NuevoCargoNotification(
+                "Nuevo Cargo Asignado",
+                (float) $cargo->monto,
+                $concepto
+            ));
+        }
+
         return response()->json(['message' => 'Cargo generado correctamente', 'cargo' => $cargo], 201);
     }
 

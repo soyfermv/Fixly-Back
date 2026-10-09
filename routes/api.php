@@ -31,6 +31,7 @@ use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\PushSubscriptionController;
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -287,12 +288,70 @@ Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
 });
 
-//Ruta temporal
+// Web Push Notifications
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe']);
+    Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
+});
+
+// Obtener clave pública VAPID para WebPush (PWA)
+Route::get('/vapid-public-key', function () {
+    return response()->json([
+        'publicKey' => config('webpush.vapid.public_key')
+    ]);
+});
+
+// Ruta temporal (migraciones y seeders fresh)
 Route::get('/run-migrations-xyz', function () {
     try {
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        return 'Enlace simbólico de almacenamiento creado con éxito.';
+        // Reconstruye todas las tablas desde cero y ejecuta los seeders
+        Artisan::call('migrate:fresh', [
+            '--seed' => true,
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        // Enlace simbólico para almacenamiento
+        Artisan::call('storage:link');
+        $outputStorage = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Base de datos migrada y sembrada correctamente',
+            'detalles' => [
+                'migrate_fresh_with_seed' => $outputMigrate,
+                'storage_link' => $outputStorage,
+            ]
+        ]);
     } catch (\Exception $e) {
-        return 'Error: ' . $e->getMessage();
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500);
+    }
+});
+
+// Ruta temporal (migraciones)
+Route::get('/run-only-migrations-xyz', function () {
+    try {
+        Artisan::call('migrate', [
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Migraciones ejecutadas correctamente',
+            'detalles' => [
+                'migrate' => $outputMigrate,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+        ], 500);
     }
 });

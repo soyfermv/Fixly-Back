@@ -29,7 +29,6 @@ use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\PushSubscriptionController;
 
@@ -265,12 +264,6 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
     Route::post('/', [PerfilController::class, 'update']);
 });
 
-// Ruta para disparar cargos asignados en conceptos de pago
-Route::get('/disparar-cargos-test', function () {
-    \App\Jobs\GenerarCargosRecurrentes::dispatch();
-    return "Job disparado. Revisa la tabla de cargos en un momento.";
-});
-
 // Ruta notificacion para residente 
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [NotificacionController::class, 'index']);
@@ -301,57 +294,10 @@ Route::get('/vapid-public-key', function () {
     ]);
 });
 
-// Ruta temporal (migraciones y seeders fresh)
-Route::get('/run-migrations-xyz', function () {
-    try {
-        // Reconstruye todas las tablas desde cero y ejecuta los seeders
-        Artisan::call('migrate:fresh', [
-            '--seed' => true,
-            '--force' => true,
-        ]);
-        $outputMigrate = Artisan::output();
-
-        // Enlace simbólico para almacenamiento
-        Artisan::call('storage:link');
-        $outputStorage = Artisan::output();
-
-        return response()->json([
-            'status' => 'éxito',
-            'mensaje' => 'Base de datos migrada y sembrada correctamente',
-            'detalles' => [
-                'migrate_fresh_with_seed' => $outputMigrate,
-                'storage_link' => $outputStorage,
-            ]
-        ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => 'error',
-            'mensaje' => $e->getMessage(),
-            'trace' => $e->getTraceAsString()
-        ], 500);
-    }
+// Conexión de la cuenta Stripe del fraccionamiento, sin exponer claves secretas.
+Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
+    Route::get('/', [\App\Http\Controllers\StripeConnectController::class, 'show']);
+    Route::post('/onboarding', [\App\Http\Controllers\StripeConnectController::class, 'onboarding'])->middleware('throttle:10,1');
+    Route::post('/reconciliar', [\App\Http\Controllers\StripeConnectController::class, 'reconciliar'])->middleware('throttle:20,1');
 });
-
-// Ruta temporal (migraciones)
-Route::get('/run-only-migrations-xyz', function () {
-    try {
-        Artisan::call('migrate', [
-            '--force' => true,
-        ]);
-        $outputMigrate = Artisan::output();
-
-        return response()->json([
-            'status' => 'éxito',
-            'mensaje' => 'Migraciones ejecutadas correctamente',
-            'detalles' => [
-                'migrate' => $outputMigrate,
-            ]
-        ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => 'error',
-            'mensaje' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-        ], 500);
-    }
-});
+Route::post('/stripe-connect/webhook', [\App\Http\Controllers\StripeConnectController::class, 'webhook']);

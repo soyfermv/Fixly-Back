@@ -9,9 +9,10 @@ class PushSubscriptionController extends Controller
     public function subscribe(Request $request)
     {
         $request->validate([
-            'endpoint' => 'required',
-            'keys.auth' => 'required',
-            'keys.p256dh' => 'required'
+            'endpoint' => 'required|string|url:https|max:2048',
+            'keys.auth' => 'required|string|max:255',
+            'keys.p256dh' => 'required|string|max:255',
+            'contentEncoding' => 'nullable|in:aesgcm,aes128gcm'
         ]);
 
         $user = $request->user();
@@ -23,7 +24,7 @@ class PushSubscriptionController extends Controller
         $endpoint = $request->endpoint;
         $key = $request->input('keys.p256dh');
         $token = $request->input('keys.auth');
-        $encoding = $request->input('contentEncoding', 'aesgcm');
+        $encoding = $request->input('contentEncoding') ?? 'aes128gcm';
 
         // Guarda o actualiza la suscripción del usuario autenticado
         $user->updatePushSubscription($endpoint, $key, $token, $encoding);

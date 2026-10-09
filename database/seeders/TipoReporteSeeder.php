@@ -3,26 +3,12 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class TipoReporteSeeder extends Seeder
 {
     public function run(): void
     {
-        // Desactivar verificación de llaves foráneas para cualquier motor DB (MySQL/PostgreSQL)
-        Schema::disableForeignKeyConstraints();
-
-        // Limpiar la tabla
-        $driver = Schema::getConnection()->getDriverName();
-        if ($driver === 'pgsql') {
-            DB::statement('TRUNCATE TABLE tipo_reporte RESTART IDENTITY CASCADE;');
-        } else {
-            DB::table('tipo_reporte')->truncate();
-        }
-
-        Schema::enableForeignKeyConstraints();
-
+        // Agregar faltantes sin borrar reportes ni cambiar tarifas existentes.
         $tipos = [
             ['nombre' => 'Plomería menor',    'descripcion' => 'Grifo, fuga pequeña',       'comision' => 100.00, 'recargo' => 20.00, 'dias_vencimiento' => 10],
             ['nombre' => 'Plomería mayor',    'descripcion' => 'Tubería rota, drenaje',     'comision' => 300.00, 'recargo' => 60.00, 'dias_vencimiento' => 20],
@@ -36,7 +22,7 @@ class TipoReporteSeeder extends Seeder
 
         foreach ($tipos as $tipo) 
         {
-            DB::table('tipo_reporte')->insert([
+            \App\Models\TipoReporte::firstOrCreate(['nombre' => $tipo['nombre']], [
                 ...$tipo,
                 'activo'     => true,
                 'created_at' => now(),

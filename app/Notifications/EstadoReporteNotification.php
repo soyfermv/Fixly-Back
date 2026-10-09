@@ -3,11 +3,12 @@
 namespace App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
-class EstadoReporteNotification extends Notification
+class EstadoReporteNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -16,13 +17,19 @@ class EstadoReporteNotification extends Notification
 
     public function __construct($reporte, $estado)
     {
+        $this->afterCommit();
         $this->reporte = $reporte;
         $this->estado = $estado;
     }
 
+    public function shouldSend($notifiable, string $channel): bool
+    {
+        return $notifiable->activo && $notifiable->pushSubscriptions()->exists();
+    }
+
     public function via($notifiable)
     {
-        return ['database', WebPushChannel::class];
+        return [WebPushChannel::class];
     }
 
     public function toArray($notifiable)
@@ -39,7 +46,8 @@ class EstadoReporteNotification extends Notification
     {
         return (new WebPushMessage)
             ->title("Reporte {$this->estado} ✓")
-            ->icon('/logo192.png')
+            ->data(['url' => (int) $notifiable->id_rol === 2 ? '/residente/reportes/'.$this->reporte->id : '/reportes/seguimiento/'.$this->reporte->id])
+            ->icon('/pwa-192x192.png')
             ->body("Tu reporte \"{$this->reporte->titulo}\" cambió a {$this->estado}.")
             ->action('Ver reporte', 'open_reporte');
     }

@@ -10,6 +10,7 @@ class Cargo extends Model
     protected $table = 'cargos';
 
     protected $fillable = [
+        'id_reporte',
         'id_concepto_pago',
         'id_lote',
         'id_usuario',

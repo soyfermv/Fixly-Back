@@ -17,19 +17,9 @@ class CargoController extends Controller
         $query = Cargo::where('id_fraccionamiento', $usuario->id_fraccionamiento)
             ->with(['usuario', 'lote', 'conceptoPago']);
 
-        // Si el usuario es Residente (Rol 2), filtrar únicamente por los cargos de su lote
+        // El residente consulta sus cargos, incluidos los que no tienen lote.
         if ($usuario->id_rol == 2) {
-            $loteUsuario = \Illuminate\Support\Facades\DB::table('lotes_usuarios')
-                ->where('id_usuario', $usuario->id)
-                ->where('activo', 1)
-                ->first();
-
-            if ($loteUsuario) {
-                $query->where('id_lote', $loteUsuario->id_lote);
-            } else {
-                // Si no tiene lote activo asociado, no devuelve cargos
-                return response()->json([]);
-            }
+            $query->where('id_usuario', $usuario->id);
         }
 
         $cargos = $query->get()->map(function ($cargo) {

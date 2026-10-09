@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Reporte;
-use App\Models\Cargo;
 use App\Models\Bitacora;
 use App\Models\Notificacion;
 use App\Models\Usuario;
@@ -173,6 +172,8 @@ class ReporteController extends Controller
         }
 
         return DB::transaction(function () use ($reporte, $estatusAnterior) {
+            // Leer el estado actual bajo bloqueo antes de decidir la transición.
+            $estatusAnterior = Reporte::whereKey($reporte->id)->lockForUpdate()->value('estatus');
             $reporte->save();
 
             // ── Notificar cambio de estatus al residente ───────────────────────
@@ -228,69 +229,31 @@ class ReporteController extends Controller
     private function generarCargoComision(Reporte $reporte): void
     {
         try {
-            // 1. Identificar el lote del reporte o el lote del residente
-            $idLote = $reporte->id_lote;
-            $idUsuario = $reporte->id_usuario;
-
-            if (!$idLote && $idUsuario) {
-                $loteUsuario = DB::table('lotes_usuarios')
-                    ->where('id_usuario', $idUsuario)
-                    ->where('activo', 1)
-                    ->first();
-                $idLote = $loteUsuario?->id_lote;
-            }
-
-            if (!$idLote) {
-                Log::warning("No se generó cargo para el reporte ID {$reporte->id}: No se encontró un id_lote asociado.");
+            $cargo = app(\App\Services\CargoReporteService::class)->generar($reporte);
+            if (!$cargo) {
                 return;
             }
-
-            // 2. Determinar monto
-            $monto = $reporte->tipoReporte?->costo ?? $reporte->tipoReporte?->monto ?? 200.00;
-            if ($monto <= 0) {
-                $monto = 200.00;
-            }
-
-            // 3. Crear el cargo
-            $cargo = new Cargo();
-            $cargo->id_lote            = $idLote;
-            $cargo->id_usuario         = $idUsuario;
-            $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
-            $cargo->monto              = $monto;
-            $cargo->pago_total         = $monto;
-            $cargo->fecha_emision      = now();
-            $cargo->fecha_vencimiento  = now()->addDays(15);
-            $cargo->origen             = 'reporte';
-            $cargo->estatus            = 'pendiente';
-            $cargo->activo             = true;
-
-            // Asignación de concepto opcional / genérico
-            if (\Illuminate\Support\Schema::hasColumn('cargos', 'concepto')) {
-                $cargo->concepto = "Comisión por resolución de reporte: {$reporte->titulo}";
-            }
-
-            $cargo->save();
-
             Log::info("Cargo generado exitosamente. ID Cargo: {$cargo->id} para el Reporte ID: {$reporte->id}");
-
-            // 4. Notificación al Residente
-            $residente = $reporte->usuario ?? Usuario::find($idUsuario);
+            if (!$cargo->id_lote) {
+                Log::warning("Cargo del reporte ID {$reporte->id} generado sin lote asociado.");
+            }
+            $residente = $reporte->usuario ?? Usuario::find($reporte->id_usuario);
             if ($residente) {
-                \App\Models\Notificacion::crearDePago(
+                Notificacion::crearDePago(
                     idUsuario: $residente->id,
-                    concepto:  "Comisión por reporte: {$reporte->titulo}",
-                    monto:     (float) $monto
+                    concepto: "Comisión por reporte: {$reporte->titulo}",
+                    monto: (float) $cargo->monto
                 );
-
                 $residente->notify(new NuevoCargoNotification(
                     "Comisión por Gestión de Reporte",
-                    (float) $monto,
+                    (float) $cargo->monto,
                     "Resolución de reporte: {$reporte->titulo}"
                 ));
             }
-
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error("Error al generar cargo de comisión en Reporte ID {$reporte->id}: " . $e->getMessage());
+            // Propagar el fallo para revertir la transacción del reporte.
+            throw $e;
         }
     }
 

@@ -55,6 +55,15 @@ class PagoController extends Controller
                 ], 422);
             }
 
+            // Evitar cobrar por otro medio mientras una tarjeta aún puede confirmarse.
+            $intentoTarjeta = \App\Models\IntentoPagoStripe::where('id_cargo', $cargo->id)
+                ->where('estatus', '!=', 'canceled')->exists();
+            if ($intentoTarjeta || ($cargo->stripe_payment_intent_id && $cargo->stripe_payment_status !== 'canceled')) {
+                return response()->json([
+                    'message' => 'Hay un intento con tarjeta pendiente. Consulta su estado antes de registrar otro pago.',
+                ], 422);
+            }
+
             $montoEsperado = (float) $cargo->total_a_pagar;
             $montoRecibido = (float) $request->monto;
 

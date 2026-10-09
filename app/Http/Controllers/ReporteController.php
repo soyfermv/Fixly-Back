@@ -228,44 +228,60 @@ class ReporteController extends Controller
     private function generarCargoComision(Reporte $reporte): void
     {
         try {
-            // 1. Obtener el lote (del reporte o del usuario creador)
+            // 1. Identificar el lote del reporte o el lote del residente
             $idLote = $reporte->id_lote;
-            
-            if (!$idLote && $reporte->usuario) {
+            $idUsuario = $reporte->id_usuario;
+
+            if (!$idLote && $idUsuario) {
                 $loteUsuario = DB::table('lotes_usuarios')
-                    ->where('id_usuario', $reporte->id_usuario)
+                    ->where('id_usuario', $idUsuario)
                     ->where('activo', 1)
                     ->first();
                 $idLote = $loteUsuario?->id_lote;
             }
 
             if (!$idLote) {
-                Log::warning("No se pudo generar cargo para el reporte ID {$reporte->id}: Falta id_lote.");
+                Log::warning("No se generó cargo para el reporte ID {$reporte->id}: No se encontró un id_lote asociado.");
                 return;
             }
 
-            // 2. Obtener el monto asignado al tipo de reporte (o usar un monto base si es 0)
+            // 2. Determinar monto
             $monto = $reporte->tipoReporte?->costo ?? $reporte->tipoReporte?->monto ?? 200.00;
             if ($monto <= 0) {
-                $monto = 200.00; // Monto por defecto si el tipo de reporte no tiene costo configurado
+                $monto = 200.00;
             }
 
-            // 3. Crear el cargo directamente en la base de datos
-            $cargo = Cargo::create([
-                'id_lote'             => $idLote,
-                'id_fraccionamiento'  => $reporte->id_fraccionamiento,
-                'monto'               => $monto,
-                'pago_total'          => $monto,
-                'concepto'            => "Comisión por resolución de reporte: {$reporte->titulo}",
-                'origen'              => 'reporte',
-                'estatus'             => 'pendiente',
-                'activo'              => true,
-                'fecha_vencimiento'   => now()->addDays(15),
-            ]);
+            // 3. Crear el cargo
+            $cargo = new Cargo();
+            $cargo->id_lote            = $idLote;
+            $cargo->id_usuario         = $idUsuario;
+            $cargo->id_fraccionamiento = $reporte->id_fraccionamiento;
+            $cargo->monto              = $monto;
+            $cargo->pago_total         = $monto;
+            $cargo->fecha_emision      = now();
+            $cargo->fecha_vencimiento  = now()->addDays(15);
+            $cargo->origen             = 'reporte';
+            $cargo->estatus            = 'pendiente';
+            $cargo->activo             = true;
 
-            // 4. Notificar al residente sobre el nuevo cargo (Web Push + App)
-            $residente = $reporte->usuario;
+            // Asignación de concepto opcional / genérico
+            if (\Illuminate\Support\Schema::hasColumn('cargos', 'concepto')) {
+                $cargo->concepto = "Comisión por resolución de reporte: {$reporte->titulo}";
+            }
+
+            $cargo->save();
+
+            Log::info("Cargo generado exitosamente. ID Cargo: {$cargo->id} para el Reporte ID: {$reporte->id}");
+
+            // 4. Notificación al Residente
+            $residente = $reporte->usuario ?? Usuario::find($idUsuario);
             if ($residente) {
+                \App\Models\Notificacion::crearDePago(
+                    idUsuario: $residente->id,
+                    concepto:  "Comisión por reporte: {$reporte->titulo}",
+                    monto:     (float) $monto
+                );
+
                 $residente->notify(new NuevoCargoNotification(
                     "Comisión por Gestión de Reporte",
                     (float) $monto,
@@ -273,10 +289,8 @@ class ReporteController extends Controller
                 ));
             }
 
-            Log::info("Cargo de comisión generado con éxito para el reporte ID: {$reporte->id}, Cargo ID: {$cargo->id}");
-
         } catch (\Exception $e) {
-            Log::error("Error al generar cargo de comisión para el reporte ID {$reporte->id}: " . $e->getMessage());
+            Log::error("Error al generar cargo de comisión en Reporte ID {$reporte->id}: " . $e->getMessage());
         }
     }
 

@@ -13,21 +13,21 @@ class DashboardController extends Controller
 
             // ─── CARGOS POR MES (incluye recargos) ─────────────────────
             $cargosPorMes = DB::table('cargos')
-                ->selectRaw('EXTRACT(MONTH FROM fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
+                ->selectRaw('MONTH(fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
                 ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado')
-                ->groupByRaw('EXTRACT(MONTH FROM fecha_emision)')
+                ->groupBy('mes_num')
                 ->get()
                 ->keyBy('mes_num');
 
             // ─── PAGOS POR MES ────────────────────────────────────────
             $pagosPorMes = DB::table('pagos')
-                ->selectRaw('EXTRACT(MONTH FROM fecha_pago) as mes_num, SUM(monto) as total')
+                ->selectRaw('MONTH(fecha_pago) as mes_num, SUM(monto) as total')
                 ->whereYear('fecha_pago', $anio)
                 ->where('activo', true)
                 ->where('estatus', 'pagado')
-                ->groupByRaw('EXTRACT(MONTH FROM fecha_pago)')
+                ->groupBy('mes_num')
                 ->get()
                 ->keyBy('mes_num');
 
@@ -46,9 +46,9 @@ class DashboardController extends Controller
 
             // ─── REPORTES POR MES ─────────────────────────────────────
             $reportesRaw = DB::table('reportes')
-                ->selectRaw('EXTRACT(MONTH FROM created_at) as mes_num, COUNT(*) as total')
+                ->selectRaw('MONTH(created_at) as mes_num, COUNT(*) as total')
                 ->whereYear('created_at', $anio)
-                ->groupByRaw('EXTRACT(MONTH FROM created_at)')
+                ->groupBy('mes_num')
                 ->get()
                 ->keyBy('mes_num');
 
@@ -95,8 +95,8 @@ class DashboardController extends Controller
                 'estadoReportes' => $estadoReportes,
                 'resumen' => [
                     'total_cargos'   => (int) $totalCargos,
-                    'total_ingresos' => (int) $totalPagos,
-                    'total_adeudos'  => (int) max($adeudoTotal, 0),
+                    'total_ingresos'=> (int) $totalPagos,
+                    'total_adeudos' => (int) max($adeudoTotal, 0),
                 ]
             ]);
 
@@ -120,8 +120,7 @@ class DashboardController extends Controller
 
         return $meses[$mes] ?? '';
     }
-
-    // Obtener token de mapbox para el cliente
+     //obtener token de mapbox para el cliente
     public function getClientConfig()
     {
         return response()->json([

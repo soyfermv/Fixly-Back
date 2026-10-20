@@ -32,6 +32,7 @@ use App\Http\Controllers\SuscripcionController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\PushSubscriptionController;
+use Firebase\JWT\JWT;
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -354,4 +355,18 @@ Route::get('/run-only-migrations-xyz', function () {
                 'trace' => $e->getTraceAsString()
         ], 500);
     }
+});
+
+Route::get('/metabase-token', function () {
+    $secretKey = env('METABASE_SECRET_KEY');
+
+    $payload = [
+        "resource" => ["dashboard" => 67],
+        "params" => (object)[],
+        "exp" => time() + (10 * 60) // Expira en 10 minutos
+    ];
+
+    $token = JWT::encode($payload, $secretKey, 'HS256');
+
+    return response()->json(['token' => $token]);
 });

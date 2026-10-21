@@ -109,9 +109,9 @@ Route::prefix('auth')->group(function () {
 // Fraccionamiento
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fraccionamiento', [FraccionamientoController::class, 'show']);
-    Route::put('/fraccionamiento', [FraccionamientoController::class, 'update']);
-    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen']);
-    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen']);
+    Route::put('/fraccionamiento', [FraccionamientoController::class, 'update'])->middleware('can:administrar');
+    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen'])->middleware('can:administrar');
+    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen'])->middleware('can:administrar');
 });
 
 // Planes
@@ -132,62 +132,63 @@ Route::post('/suscripcion/webhook', [SuscripcionController::class, 'webhook']);
 
 // Estatus del lote
 Route::middleware('auth:sanctum')->group(function () {
-    Route::apiResource('estatus-lote', EstatusLoteController::class);
+    Route::apiResource('estatus-lote', EstatusLoteController::class)
+        ->middlewareFor(['store', 'update', 'destroy'], 'can:administrar');
 });
 
 // Acciones
 Route::prefix('acciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [AccionesController::class, 'index']);
-    Route::post('/', [AccionesController::class, 'store']);
+    Route::post('/', [AccionesController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [AccionesController::class, 'show']);
-    Route::put('/{id}', [AccionesController::class, 'update']);
-    Route::delete('/{id}', [AccionesController::class, 'destroy']);
+    Route::put('/{id}', [AccionesController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [AccionesController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Lotes
 Route::prefix('lotes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [LoteController::class, 'index']);
-    Route::post('/', [LoteController::class, 'store']);
+    Route::post('/', [LoteController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [LoteController::class, 'show']);
-    Route::put('/{id}', [LoteController::class, 'update']);
-    Route::delete('/{id}', [LoteController::class, 'destroy']);
+    Route::put('/{id}', [LoteController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [LoteController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Lotes-Usuarios
 Route::prefix('lotes-usuarios')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [LoteUsuarioController::class, 'index']);
-    Route::post('/', [LoteUsuarioController::class, 'store']);
+    Route::post('/', [LoteUsuarioController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [LoteUsuarioController::class, 'show']);
-    Route::put('/{id}', [LoteUsuarioController::class, 'update']);
-    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy']);
+    Route::put('/{id}', [LoteUsuarioController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Avisos
 Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [AvisoController::class, 'index']);
-    Route::post('/', [AvisoController::class, 'store']);
+    Route::post('/', [AvisoController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [AvisoController::class, 'show']);
-    Route::put('/{id}', [AvisoController::class, 'update']);
-    Route::delete('/{id}', [AvisoController::class, 'destroy']);
+    Route::put('/{id}', [AvisoController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [AvisoController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Reportes
-Route::prefix('reportes')->middleware('auth:sanctum')->group(function () {
+Route::prefix('reportes')->middleware(['auth:sanctum', 'can:consultar-reportes'])->group(function () {
     Route::get('/', [ReporteController::class, 'index']);
     Route::post('/', [ReporteController::class, 'store']);
     Route::get('/{id}', [ReporteController::class, 'show']);
     Route::get('/lote/{id_lote}', [ReporteController::class, 'reportesPorLote']);
-    Route::put('/{id}', [ReporteController::class, 'update']);
-    Route::delete('/{id}', [ReporteController::class, 'destroy']);
+    Route::put('/{id}', [ReporteController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [ReporteController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Seguimiento de reportes
-Route::prefix('seguimiento-reporte')->middleware('auth:sanctum')->group(function () {
+Route::prefix('seguimiento-reporte')->middleware(['auth:sanctum', 'can:consultar-reportes'])->group(function () {
     Route::get('/', [SeguimientoReporteController::class, 'index']);
-    Route::post('/', [SeguimientoReporteController::class, 'store']);
+    Route::post('/', [SeguimientoReporteController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [SeguimientoReporteController::class, 'show']);
-    Route::put('/{id}', [SeguimientoReporteController::class, 'update']);
-    Route::delete('/{id}', [SeguimientoReporteController::class, 'destroy']);
+    Route::put('/{id}', [SeguimientoReporteController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [SeguimientoReporteController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Residentes
@@ -203,12 +204,12 @@ Route::prefix('residentes')->middleware(['auth:sanctum', 'can:administrar'])->gr
 // Pagos (Conceptos)
 Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [ConceptoPagoController::class, 'index']);
-    Route::post('/', [ConceptoPagoController::class, 'store']);
+    Route::post('/', [ConceptoPagoController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [ConceptoPagoController::class, 'show']);
-    Route::put('/{id}', [ConceptoPagoController::class, 'update']);
-    Route::delete('/{id}', [ConceptoPagoController::class, 'destroy']);
+    Route::put('/{id}', [ConceptoPagoController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [ConceptoPagoController::class, 'destroy'])->middleware('can:administrar');
     Route::get('/{id}/lotes-asignados', [ConceptoPagoController::class, 'getLotesAsignados']);
-    Route::post('/{id}/asignar-lotes', [ConceptoPagoController::class, 'asignarLotes']);
+    Route::post('/{id}/asignar-lotes', [ConceptoPagoController::class, 'asignarLotes'])->middleware('can:administrar');
 });
 
 // Cargos
@@ -237,20 +238,20 @@ Route::post('/pagos/stripe/webhook', [StripePagoController::class, 'webhook']);
 // Tipo de reporte
 Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [TipoReporteController::class, 'index']);
-    Route::post('/', [TipoReporteController::class, 'store']);
+    Route::post('/', [TipoReporteController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [TipoReporteController::class, 'show']);
-    Route::put('/{id}', [TipoReporteController::class, 'update']);
-    Route::delete('/{id}', [TipoReporteController::class, 'destroy']);
+    Route::put('/{id}', [TipoReporteController::class, 'update'])->middleware('can:administrar');
+    Route::delete('/{id}', [TipoReporteController::class, 'destroy'])->middleware('can:administrar');
 });
 
 // Dashboard
-Route::prefix('dashboard')->middleware('auth:sanctum')->group(function () {
+Route::prefix('dashboard')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/{anio}', [DashboardController::class, 'dashboard']);
 });
 
 // Bitácora
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/bitacoras', [BitacoraController::class, 'index']);
+    Route::get('/bitacoras', [BitacoraController::class, 'index'])->middleware('can:administrar');
 });
 
 // Mapeo 
@@ -272,13 +273,13 @@ Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
 });
 
 // Subir imagen del plano del fraccionamiento
-Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');
+Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware(['auth:sanctum', 'can:administrar']);
 
 // Alerta de boton de panico
 Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
-    Route::get('/',                  [AlertaPanicoController::class, 'index']);
-    Route::post('/',                 [AlertaPanicoController::class, 'store']);
-    Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
+    Route::get('/',                  [AlertaPanicoController::class, 'index'])->middleware('can:atender-alertas');
+    Route::post('/',                 [AlertaPanicoController::class, 'store'])->middleware('can:enviar-alertas');
+    Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender'])->middleware('can:atender-alertas');
 });
 
 // Web Push Notifications

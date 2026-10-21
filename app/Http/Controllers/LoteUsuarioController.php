@@ -101,7 +101,11 @@ class LoteUsuarioController extends Controller
 
     public function update(Request $request, $id)
     {
-        $loteUsuario = LoteUsuario::find($id);
+        $loteUsuario = LoteUsuario::whereHas('lote', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->whereHas('usuario', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->find($id);
 
         if (!$loteUsuario) {
             return response()->json(['message' => 'Registro no encontrado'], 404);
@@ -124,7 +128,11 @@ class LoteUsuarioController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $loteUsuario = LoteUsuario::find($id);
+        $loteUsuario = LoteUsuario::whereHas('lote', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->whereHas('usuario', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->find($id);
 
         if (!$loteUsuario) {
             return response()->json(['message' => 'Registro no encontrado'], 404);

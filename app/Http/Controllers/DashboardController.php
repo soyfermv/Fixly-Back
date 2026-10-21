@@ -7,12 +7,13 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    public function dashboard($anio)
+    public function dashboard(Request $request, $anio)
     {
         try {
 
             // ─── CARGOS POR MES (incluye recargos) ─────────────────────
             $cargosPorMes = DB::table('cargos')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->selectRaw('MONTH(fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
                 ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
@@ -23,6 +24,7 @@ class DashboardController extends Controller
 
             // ─── PAGOS POR MES ────────────────────────────────────────
             $pagosPorMes = DB::table('pagos')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->selectRaw('MONTH(fecha_pago) as mes_num, SUM(monto) as total')
                 ->whereYear('fecha_pago', $anio)
                 ->where('activo', true)
@@ -46,6 +48,7 @@ class DashboardController extends Controller
 
             // ─── REPORTES POR MES ─────────────────────────────────────
             $reportesRaw = DB::table('reportes')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->selectRaw('MONTH(created_at) as mes_num, COUNT(*) as total')
                 ->whereYear('created_at', $anio)
                 ->groupBy('mes_num')
@@ -63,6 +66,7 @@ class DashboardController extends Controller
 
             // ─── ESTADO DE REPORTES ───────────────────────────────────
             $estadoReportes = DB::table('reportes')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->select('estatus', DB::raw('COUNT(*) as total'))
                 ->groupBy('estatus')
                 ->get()
@@ -75,12 +79,14 @@ class DashboardController extends Controller
 
             // ─── RESUMEN GENERAL (PRO) ────────────────────────────────
             $totalCargos = DB::table('cargos')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado')
                 ->sum(DB::raw('monto + monto_recargo'));
 
             $totalPagos = DB::table('pagos')
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->whereYear('fecha_pago', $anio)
                 ->where('activo', true)
                 ->where('estatus', 'pagado')

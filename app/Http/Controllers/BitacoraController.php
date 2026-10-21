@@ -7,9 +7,10 @@ use Illuminate\Http\Request;
 
 class BitacoraController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $logs = Bitacora::with('usuario')->orderBy('fecha', 'desc')->get();
+        $logs = Bitacora::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with('usuario')->orderBy('fecha', 'desc')->get();
 
         $data = $logs->map(function ($log) {
             return [

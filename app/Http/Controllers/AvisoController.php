@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Notification;
 
 class AvisoController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $avisos = \App\Models\Aviso::with('fraccionamiento')->get();
+        $avisos = Aviso::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->with('fraccionamiento')->get();
 
         return response()->json($avisos);
     }

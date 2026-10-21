@@ -14,6 +14,8 @@ class SeguimientoReporteController extends Controller
     public function index(Request $request)
     {
         $seguimientos = SeguimientoReporte::with('usuario')
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->whereHas('reporte', fn ($query) => $query->visiblesPara($request->user()))
             ->where('id_reporte', $request->id_reporte)
             ->orderBy('created_at', 'asc')
             ->get();
@@ -93,15 +95,21 @@ class SeguimientoReporteController extends Controller
         });
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $seguimiento = SeguimientoReporte::with('usuario')->findOrFail($id);
+        $seguimiento = SeguimientoReporte::with('usuario')
+            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->whereHas('reporte', fn ($query) => $query->visiblesPara($request->user()))
+            ->findOrFail($id);
         return response()->json($seguimiento);
     }
 
     public function update(Request $request, $id)
     {
-        $seguimiento = SeguimientoReporte::findOrFail($id);
+        $seguimiento = SeguimientoReporte::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->whereHas('reporte', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->findOrFail($id);
 
         $request->validate([
             'imagen' => 'nullable|image|max:2048',
@@ -125,9 +133,12 @@ class SeguimientoReporteController extends Controller
 
         return response()->json($seguimiento->load('usuario'));
     }
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $seguimiento = SeguimientoReporte::findOrFail($id);
+        $seguimiento = SeguimientoReporte::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->whereHas('reporte', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->findOrFail($id);
 
         if ($seguimiento->imagen) {
             $cloudinary = new \App\Services\CloudinaryService();

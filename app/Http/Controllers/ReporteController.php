@@ -12,12 +12,13 @@ use App\Notifications\NuevoCargoNotification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class ReporteController extends Controller
 {
     public function index(Request $request)
     {
-        $reportes = Reporte::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+        $reportes = Reporte::visiblesPara($request->user())
             ->with(['usuario', 'lote', 'seguimientos', 'tipoReporte'])
             ->orderBy('fecha_reporte', 'asc')
             ->get();
@@ -27,10 +28,25 @@ class ReporteController extends Controller
 
     public function store(Request $request)
     {
+        $esResidente = (int) $request->user()->id_rol === 2;
+        if ($esResidente) {
+            abort_if(($request->has('estatus') && $request->estatus !== 'abierto')
+                || ($request->has('activo') && !$request->boolean('activo')), 403,
+                'Solo el administrador puede gestionar el estado de los reportes.');
+        }
+
         $request->validate([
             'titulo'          => 'required|string|max:255',
             'descripcion'     => 'required|string',
-            'id_lote'         => 'nullable|exists:lotes,id',
+            'id_lote'         => ['nullable', Rule::exists('lotes', 'id')->where(function ($query) use ($request, $esResidente) {
+                $query->where('id_fraccionamiento', $request->user()->id_fraccionamiento);
+                if ($esResidente) {
+                    $query->whereExists(fn ($asignacion) => $asignacion->selectRaw('1')
+                        ->from('lotes_usuarios')->whereColumn('lotes_usuarios.id_lote', 'lotes.id')
+                        ->where('lotes_usuarios.id_usuario', $request->user()->id)
+                        ->where('lotes_usuarios.activo', true));
+                }
+            })],
             'id_tipo_reporte' => 'required|exists:tipo_reporte,id',
             'fecha_reporte'   => 'required|date',
             'estatus'         => 'sometimes|string|in:abierto,en_proceso,resuelto,cerrado,cancelado',
@@ -120,8 +136,7 @@ class ReporteController extends Controller
 
     public function show(Request $request, $id)
     {
-        $reporte = Reporte::where('id', $id)
-            ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+        $reporte = Reporte::visiblesPara($request->user())->where('id', $id)
             ->with(['usuario', 'lote', 'seguimientos.usuario', 'tipoReporte'])
             ->first();
 
@@ -257,9 +272,12 @@ class ReporteController extends Controller
         }
     }
 
-    public function reportesPorLote($id_lote)
+    public function reportesPorLote(Request $request, $id_lote)
     {
         $reportes = Reporte::where('id_lote', $id_lote)
+            ->visiblesPara($request->user())
+            ->whereHas('lote', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
             ->orderBy('created_at', 'desc')
             ->get();
 

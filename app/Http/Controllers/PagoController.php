@@ -17,6 +17,7 @@ class PagoController extends Controller
     public function index(Request $request)
     {
         $pagos = Pago::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->when((int) $request->user()->id_rol === 2, fn ($query) => $query->where('id_usuario', $request->user()->id))
             ->where('activo', true)
             ->with(['usuario', 'cargo.conceptoPago', 'cargo.lote'])
             ->get();
@@ -33,8 +34,9 @@ class PagoController extends Controller
                     $query->where('id_fraccionamiento', $request->user()->id_fraccionamiento);
                 }),
             ],
-            'metodo_pago' => 'required|string',
-            'monto'       => 'required|numeric|min:0',
+            'metodo_pago' => ['required', Rule::in(['efectivo', 'transferencia', 'tarjeta', 'Efectivo', 'Transferencia', 'Tarjeta'])],
+            'referencia'  => 'nullable|string|max:255',
+            'monto'       => 'required|numeric|min:0|decimal:0,2',
         ]);
 
         return DB::transaction(function () use ($request) {
@@ -43,6 +45,9 @@ class PagoController extends Controller
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            abort_unless($cargo->activo && in_array($cargo->estatus, ['pendiente', 'vencido'], true), 422,
+                'El cargo no está disponible para pago.');
 
             // Impedir pagos duplicados
             $pagoExistente = Pago::where('id_cargo', $cargo->id)
@@ -64,18 +69,18 @@ class PagoController extends Controller
                 ], 422);
             }
 
-            $montoEsperado = (float) $cargo->total_a_pagar;
-            $montoRecibido = (float) $request->monto;
+            $montoEsperado = (int) round((float) $cargo->total_a_pagar * 100);
+            $montoRecibido = (int) round((float) $request->monto * 100);
 
             if ($montoRecibido < $montoEsperado) {
                 return response()->json([
-                    'message' => "Monto insuficiente. El total a pagar es $ {$montoEsperado}"
+                    'message' => 'Monto insuficiente. El total a pagar es $ '.number_format($montoEsperado / 100, 2)
                 ], 422);
             }
 
             if ($montoRecibido > $montoEsperado) {
                 return response()->json([
-                    'message' => "El monto excede el total a pagar de $ {$montoEsperado}"
+                    'message' => 'El monto excede el total a pagar de $ '.number_format($montoEsperado / 100, 2)
                 ], 422);
             }
 
@@ -83,8 +88,9 @@ class PagoController extends Controller
             $pago->id_cargo            = $cargo->id;
             $pago->id_usuario          = $cargo->id_usuario;
             $pago->id_fraccionamiento  = $request->user()->id_fraccionamiento;
-            $pago->monto               = $montoRecibido;
+            $pago->monto               = $montoRecibido / 100;
             $pago->metodo_pago         = $request->metodo_pago;
+            $pago->referencia          = $request->referencia;
             $pago->fecha_pago          = now();
             $pago->estatus             = 'pagado';
             $pago->activo              = true;
@@ -150,6 +156,7 @@ class PagoController extends Controller
     {
         $pago = Pago::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->when((int) $request->user()->id_rol === 2, fn ($query) => $query->where('id_usuario', $request->user()->id))
             ->where('activo', true)
             ->with(['usuario', 'cargo.conceptoPago', 'cargo.lote'])
             ->firstOrFail();
@@ -159,13 +166,17 @@ class PagoController extends Controller
 
     public function update(Request $request, $id)
     {
+        return DB::transaction(function () use ($request, $id) {
         $pago = Pago::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->where('activo', true)
+            ->lockForUpdate()
             ->firstOrFail();
 
+        $pago->asegurarManual();
+
         $request->validate([
-            'metodo_pago' => 'sometimes|string',
+            'metodo_pago' => ['sometimes', Rule::in(['efectivo', 'transferencia', 'tarjeta', 'Efectivo', 'Transferencia', 'Tarjeta'])],
             'referencia'  => 'sometimes|nullable|string',
         ]);
 
@@ -187,21 +198,27 @@ class PagoController extends Controller
             'message' => 'Pago actualizado correctamente',
             'pago' => $pago
         ]);
+        });
     }
 
     public function destroy(Request $request, $id)
     {
         return DB::transaction(function () use ($request, $id) {
+            // Mismo orden de bloqueo que al cobrar: cargo, después pago.
+            $idCargo = Pago::whereKey($id)->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('activo', true)->firstOrFail()->id_cargo;
+            $cargo = Cargo::whereKey($idCargo)->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->lockForUpdate()->firstOrFail();
             $pago = Pago::where('id', $id)
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
                 ->where('activo', true)
                 ->with(['cargo.conceptoPago', 'cargo.lote'])
+                ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($pago->id_cargo) {
-                Cargo::where('id', $pago->id_cargo)
-                    ->update(['estatus' => 'pendiente']);
-            }
+            $pago->asegurarManual();
+            $cargo->update(['estatus' => 'pendiente']);
+            $cargo->sincronizarEstatusPorVencimiento();
 
             $concepto = $pago->cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote     = $pago->cargo->lote?->numero ?? 'N/A';

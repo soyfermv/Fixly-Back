@@ -158,7 +158,7 @@ class StripePagoConnectTest extends TestCase
         };
         $this->iniciar()->assertStatus(502);
         $this->assertNull(IntentoPagoStripe::sole()->stripe_payment_intent_id);
-        $this->cargo->update(['monto' => 120]);
+        // La API impide editar importes mientras hay un intento abierto.
         $this->residente->update(['email' => 'nuevo@example.com']);
         $this->iniciar()->assertOk()->assertJsonPath('amount', 100);
         $this->assertDatabaseCount('intentos_pago_stripe', 1);
@@ -387,5 +387,127 @@ class StripePagoConnectTest extends TestCase
         $this->iniciar()->assertStatus(409);
         $this->assertSame(1, $this->peticiones);
         $this->assertDatabaseCount('intentos_pago_stripe', 1);
+    }
+
+    public function test_cruzar_vencimiento_cancela_intento_antes_de_renovar_importe(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-10-10 23:58:00', 'America/Mexico_City'));
+        $this->cargo->update(['fecha_vencimiento' => '2026-10-10', 'monto_recargo' => 5]);
+        $intentos = [];
+        $cancelaciones = 0;
+        $this->transport = function ($m, $u, $h, $p) use (&$intentos, &$cancelaciones) {
+            if (str_ends_with($u, '/cancel')) {
+                $cancelaciones++;
+                $this->assertContains('Stripe-Account: acct_fraccionamiento', $h);
+                $intentos['pi_1']['status'] = 'canceled';
+                return $this->respuesta($intentos['pi_1']);
+            }
+            if ($m === 'post') {
+                $id = 'pi_'.(count($intentos) + 1);
+                if ($id === 'pi_2') $this->assertSame('canceled', $intentos['pi_1']['status']);
+                $intentos[$id] = $this->pi($p, $id);
+                return $this->respuesta($intentos[$id]);
+            }
+            return $this->respuesta($intentos[basename($u)]);
+        };
+        $this->iniciar()->assertOk()->assertJsonPath('amount', 100);
+        $this->travelTo(\Carbon\Carbon::parse('2026-10-11 00:00:00', 'America/Mexico_City'));
+        $this->iniciar()->assertOk()->assertJsonPath('amount', 105)->assertJsonPath('amount_updated', true)
+            ->assertJsonPath('payment_intent_id', 'pi_2');
+        $this->assertSame(1, $cancelaciones);
+        $this->iniciar()->assertOk()->assertJsonPath('payment_intent_id', 'pi_2');
+        $this->assertDatabaseCount('intentos_pago_stripe', 2);
+        $this->assertDatabaseCount('pagos', 0);
+        $intentos['pi_2']['status'] = 'succeeded';
+        $intentos['pi_2']['amount_received'] = 10500;
+        $this->evento($intentos['pi_2'])->assertOk();
+        $this->assertDatabaseHas('pagos', ['id_cargo' => $this->cargo->id, 'monto' => 105]);
+        $this->assertEquals(105, $this->cargo->fresh()->total_a_pagar);
+    }
+
+    public function test_cambio_de_dia_no_sustituye_pago_en_proceso(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-10-10 23:58:00', 'America/Mexico_City'));
+        $this->cargo->update(['fecha_vencimiento' => '2026-10-10', 'monto_recargo' => 5]);
+        $pi = null;
+        $this->transport = function ($m, $u, $h, $p) use (&$pi) {
+            $this->assertFalse(str_ends_with($u, '/cancel'));
+            if ($m === 'post') $pi = $this->pi($p);
+            return $this->respuesta($pi);
+        };
+        $this->iniciar()->assertOk();
+        $pi['status'] = 'processing';
+        $this->travelTo(\Carbon\Carbon::parse('2026-10-11 00:02:00', 'America/Mexico_City'));
+        $this->iniciar()->assertOk()->assertJsonPath('status', 'processing')->assertJsonMissingPath('client_secret');
+        $pi['status'] = 'succeeded';
+        $pi['amount_received'] = 10000;
+        $this->iniciar()->assertOk()->assertJsonPath('status', 'succeeded');
+        $this->assertDatabaseCount('intentos_pago_stripe', 1);
+        $this->assertDatabaseHas('pagos', ['monto' => 100]);
+    }
+
+    public function test_cancelacion_fallida_no_crea_otro_intento(): void
+    {
+        $pi = null;
+        $this->transport = function ($m, $u, $h, $p) use (&$pi) {
+            if (str_ends_with($u, '/cancel')) throw new \Stripe\Exception\ApiConnectionException('Sin respuesta');
+            if ($m === 'post') $pi = $this->pi($p);
+            return $this->respuesta($pi);
+        };
+        $this->iniciar()->assertOk();
+        $this->cargo->update(['fecha_vencimiento' => now()->subDay(), 'monto_recargo' => 5]);
+        $this->iniciar()->assertStatus(502);
+        $this->assertDatabaseCount('intentos_pago_stripe', 1);
+        $this->assertDatabaseCount('pagos', 0);
+    }
+
+    public function test_comision_sin_lote_se_puede_cobrar(): void
+    {
+        $this->cargo->update(['origen' => 'reporte', 'id_lote' => null]);
+        $this->transport = fn ($m, $u, $h, $p) => $this->respuesta($this->pi($p));
+        $this->getJson('/api/cargos')->assertOk()->assertJsonPath('0.id_lote', null);
+        $this->iniciar()->assertOk()->assertJsonPath('amount', 100)->assertJsonPath('stripe_account_id', null);
+    }
+
+    public function test_conciliacion_tardia_conserva_fecha_de_operacion_y_centavos(): void
+    {
+        $this->cargo->update(['monto' => 100.25]);
+        $pi = null;
+        $this->transport = function ($m, $u, $h, $p) use (&$pi) {
+            if ($m === 'post') $pi = $this->pi($p);
+            return $this->respuesta($pi);
+        };
+        $this->iniciar()->assertOk()->assertJsonPath('amount', 100.25);
+        $fechaReal = now()->subDays(2)->setTime(23, 59, 0);
+        $pi['status'] = 'succeeded';
+        $pi['amount_received'] = 10025;
+        $pi['latest_charge'] = ['id' => 'ch_prueba', 'object' => 'charge', 'created' => $fechaReal->timestamp];
+        $this->iniciar()->assertOk()->assertJsonPath('status', 'succeeded');
+        $pago = \App\Models\Pago::sole();
+        $this->assertSame('100.25', $pago->monto);
+        $this->assertSame($fechaReal->toDateTimeString(), $pago->fecha_pago->toDateTimeString());
+        $this->iniciar()->assertOk();
+        $this->assertDatabaseCount('pagos', 1);
+        $this->assertEquals(100.25, $this->cargo->fresh()->total_a_pagar);
+    }
+
+    public function test_confirmacion_concurrente_a_cancelacion_no_duplica_cobro(): void
+    {
+        $pi = null;
+        $this->transport = function ($m, $u, $h, $p) use (&$pi) {
+            if (str_ends_with($u, '/cancel')) {
+                $pi['status'] = 'succeeded';
+                $pi['amount_received'] = 10000;
+                throw new \Stripe\Exception\InvalidRequestException('Ya fue aprobado');
+            }
+            if ($m === 'post') $pi = $this->pi($p);
+            return $this->respuesta($pi);
+        };
+        $this->iniciar()->assertOk();
+        $this->cargo->update(['fecha_vencimiento' => now()->subDay(), 'monto_recargo' => 5]);
+        $this->iniciar()->assertOk()->assertJsonPath('status', 'succeeded')->assertJsonMissingPath('client_secret');
+        $this->assertDatabaseCount('intentos_pago_stripe', 1);
+        $this->assertDatabaseCount('pagos', 1);
+        $this->assertDatabaseHas('pagos', ['monto' => 100]);
     }
 }

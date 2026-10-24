@@ -34,7 +34,7 @@ class Cargo extends Model
             'pago_total'        => 'decimal:2',
             'monto_recargo'     => 'decimal:2',
             'fecha_emision'     => 'datetime',
-            'fecha_vencimiento' => 'date',
+            'fecha_vencimiento' => 'date:Y-m-d',
             'activo'            => 'boolean',
         ];
     }
@@ -64,6 +64,16 @@ class Cargo extends Model
     public function pagos()
     {
         return $this->hasMany(Pago::class, 'id_cargo');
+    }
+
+    /** Debe llamarse con el cargo bloqueado dentro de una transacción. */
+    public function asegurarEditable(): void
+    {
+        abort_if($this->estatus === 'pagado' || $this->pagos()->exists(), 409,
+            'Este cargo tiene historial de pagos y no puede modificarse ni eliminarse.');
+        abort_if(IntentoPagoStripe::where('id_cargo', $this->id)->where('estatus', '!=', 'canceled')->exists()
+            || ($this->stripe_payment_intent_id && $this->stripe_payment_status !== 'canceled'), 409,
+            'El cargo tiene un pago con tarjeta en proceso. Consulta su estado antes de modificarlo.');
     }
 
     public static function calcularFechaVencimiento($fechaEmision, ConceptoPago $concepto): Carbon
@@ -119,11 +129,16 @@ class Cargo extends Model
      */
     public function getTotalAPagarAttribute()
     {
-        $hoy = Carbon::now();
+        if ($this->estatus === 'pagado' && $this->exists) {
+            $pago = $this->pagos->first(fn ($pago) => $pago->activo && $pago->estatus === 'pagado');
+            if ($pago) return $pago->monto;
+        }
+        $hoy = Carbon::today();
         $vencimiento = Carbon::parse($this->fecha_vencimiento);
 
-        // Si ya pasó la fecha y no está pagado, sumamos el recargo configurado
-        if ($hoy->greaterThan($vencimiento) && $this->estatus !== 'pagado') {
+        // El día de vencimiento completo se puede pagar sin recargo; comienza al día siguiente.
+        if ($this->fecha_vencimiento && $hoy->greaterThan($vencimiento)
+            && !in_array($this->estatus, ['pagado', 'cancelado'], true)) {
             return $this->monto + $this->monto_recargo;
         }
 

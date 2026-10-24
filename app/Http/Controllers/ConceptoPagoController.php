@@ -7,6 +7,7 @@ use App\Models\Bitacora;
 use App\Models\Cargo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ConceptoPagoController extends Controller
 {
@@ -116,7 +117,7 @@ class ConceptoPagoController extends Controller
     {
         $request->validate([
             'lotes'   => 'present|array',
-            'lotes.*' => 'exists:lotes,id'
+            'lotes.*' => ['integer', 'distinct', Rule::exists('lotes', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)]
         ]);
 
         $concepto = ConceptoPago::where('id', $id)
@@ -131,7 +132,7 @@ class ConceptoPagoController extends Controller
                 $lote = \App\Models\Lote::find($loteId);
                 
                 // Buscamos el primer usuario asignado a este lote en la tabla intermedia
-                $relacion = DB::table('lotes_usuarios')->where('id_lote', $loteId)->first();
+                $relacion = $this->propietarioActivo($loteId, $idFraccionamiento)->first();
                 
                 if (!$relacion) {
                     return response()->json([
@@ -148,7 +149,8 @@ class ConceptoPagoController extends Controller
                 // PARA CARGO ÚNICO (Se eliminó la restricción de duplicados para permitir múltiples cobros del mismo concepto)
                 foreach ($request->lotes as $loteId) {
                     // Obtenemos el id_usuario directo desde la intermedia lotes_usuarios
-                    $relacion = DB::table('lotes_usuarios')->where('id_lote', $loteId)->first();
+                    $relacion = $this->propietarioActivo($loteId, $idFraccionamiento)->lockForUpdate()->first();
+                    abort_unless($relacion, 422, 'El lote necesita un propietario activo del mismo fraccionamiento.');
 
                     Cargo::create([
                         'id_lote'           => $loteId,
@@ -156,7 +158,7 @@ class ConceptoPagoController extends Controller
                         'id_usuario'        => $relacion->id_usuario,
                         'id_fraccionamiento'=> $idFraccionamiento,
                         'monto'             => $concepto->monto_base,
-                        'total_a_pagar'     => $concepto->monto_base,
+                        'pago_total'        => $concepto->monto_base,
                         'estatus'           => 'pendiente',
                         'fecha_emision'     => now(),
                         'fecha_vencimiento' => now()->addDays($concepto->dias_gracia ?? 0),
@@ -187,5 +189,17 @@ class ConceptoPagoController extends Controller
             ->firstOrFail();
 
         return response()->json($concepto->lotes()->pluck('lotes.id'));
+    }
+
+    private function propietarioActivo($idLote, $idFraccionamiento)
+    {
+        return DB::table('lotes_usuarios')
+            ->join('usuarios', 'usuarios.id', '=', 'lotes_usuarios.id_usuario')
+            ->where('lotes_usuarios.id_lote', $idLote)
+            ->where('lotes_usuarios.id_tipo_residente', 1)
+            ->where('lotes_usuarios.activo', true)
+            ->where('usuarios.activo', true)
+            ->where('usuarios.id_fraccionamiento', $idFraccionamiento)
+            ->select('lotes_usuarios.*')->orderBy('lotes_usuarios.id');
     }
 }

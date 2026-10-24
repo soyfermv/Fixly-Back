@@ -20,6 +20,8 @@ class PagoIntegrityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Support\Facades\Notification::fake();
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
 
         $fraccionamientoId = DB::table('fraccionamientos')->insertGetId([
             'nombre' => 'Fraccionamiento de prueba',
@@ -93,6 +95,88 @@ class PagoIntegrityTest extends TestCase
         $this->postJson('/api/pagos', $payload)->assertStatus(422);
 
         $this->assertDatabaseCount('pagos', 1);
+    }
+
+    public function test_pago_confirmado_protege_importe_propietario_y_eliminacion_del_cargo(): void
+    {
+        $this->postJson('/api/pagos', ['id_cargo' => $this->cargoId, 'monto' => 100,
+            'metodo_pago' => 'efectivo', 'referencia' => 'REC-001'])->assertCreated();
+        $this->putJson('/api/cargos/'.$this->cargoId, ['monto' => 200])->assertStatus(409);
+        $this->putJson('/api/cargos/'.$this->cargoId, ['id_usuario' => 999])->assertStatus(409);
+        $this->deleteJson('/api/cargos/'.$this->cargoId)->assertStatus(409);
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'monto' => 100]);
+        $this->assertDatabaseHas('pagos', ['id_cargo' => $this->cargoId, 'referencia' => 'REC-001']);
+    }
+
+    public function test_intento_abierto_impide_editar_y_eliminar_cargo(): void
+    {
+        \App\Models\IntentoPagoStripe::create(['id_cargo' => $this->cargoId,
+            'clave' => (string) \Illuminate\Support\Str::uuid(), 'livemode' => false,
+            'importe_centavos' => 10000, 'moneda' => 'mxn', 'estatus' => 'creando']);
+        $this->putJson('/api/cargos/'.$this->cargoId, ['monto' => 200])->assertStatus(409);
+        $this->deleteJson('/api/cargos/'.$this->cargoId)->assertStatus(409);
+    }
+
+    public function test_anulacion_y_edicion_local_de_stripe_no_cambian_deuda(): void
+    {
+        $pago = \App\Models\Pago::create(['id_cargo' => $this->cargoId, 'id_usuario' => $this->usuario->id,
+            'id_fraccionamiento' => $this->usuario->id_fraccionamiento, 'monto' => 100,
+            'metodo_pago' => 'stripe', 'referencia' => 'pi_pagado', 'estatus' => 'pagado',
+            'activo' => true, 'fecha_pago' => now()]);
+        DB::table('cargos')->where('id', $this->cargoId)->update(['estatus' => 'pagado']);
+        $this->putJson('/api/pagos/'.$pago->id, ['metodo_pago' => 'efectivo'])->assertStatus(409);
+        $this->deleteJson('/api/pagos/'.$pago->id)->assertStatus(409);
+        $this->assertDatabaseHas('pagos', ['id' => $pago->id, 'activo' => 1, 'metodo_pago' => 'stripe']);
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'estatus' => 'pagado']);
+    }
+
+    public function test_residente_no_ve_cargos_ni_pagos_del_vecino(): void
+    {
+        $pago = $this->postJson('/api/pagos', ['id_cargo' => $this->cargoId, 'monto' => 100,
+            'metodo_pago' => 'efectivo'])->assertCreated()->json('pago.id');
+        DB::table('roles')->insert(['id' => 2, 'nombre' => 'Residente', 'descripcion' => 'Prueba']);
+        $vecino = Usuario::create(['id_fraccionamiento' => $this->usuario->id_fraccionamiento,
+            'id_rol' => 2, 'nombre' => 'Vecino', 'email' => 'vecino@example.test', 'password' => 'prueba', 'activo' => true]);
+        Sanctum::actingAs($vecino);
+        $this->getJson('/api/pagos')->assertOk()->assertExactJson([]);
+        $this->getJson('/api/pagos/'.$pago)->assertNotFound();
+        $this->getJson('/api/cargos/'.$this->cargoId)->assertNotFound();
+        Sanctum::actingAs($this->usuario);
+        $this->getJson('/api/pagos/'.$pago)->assertOk();
+    }
+
+    public function test_rechaza_relaciones_ajenas_e_importes_invalidos(): void
+    {
+        $fracc = DB::table('fraccionamientos')->insertGetId(['nombre' => 'Ajeno', 'activo' => true]);
+        $ajeno = Usuario::create(['id_fraccionamiento' => $fracc, 'id_rol' => 1, 'nombre' => 'Ajeno',
+            'email' => 'ajeno@example.test', 'password' => 'prueba', 'activo' => true]);
+        $this->putJson('/api/cargos/'.$this->cargoId, ['id_usuario' => $ajeno->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('id_usuario');
+        $conceptoAjeno = \App\Models\ConceptoPago::create(['nombre' => 'Cuota ajena', 'id_fraccionamiento' => $fracc, 'periodicidad' => 'mensual']);
+        $loteAjeno = \App\Models\Lote::findOrFail(\App\Models\Cargo::findOrFail($this->cargoId)->id_lote)->replicate();
+        $loteAjeno->id_fraccionamiento = $fracc;
+        $loteAjeno->save();
+        $this->putJson('/api/cargos/'.$this->cargoId, ['id_lote' => $loteAjeno->id, 'id_concepto_pago' => $conceptoAjeno->id])
+            ->assertUnprocessable()->assertJsonValidationErrors(['id_lote', 'id_concepto_pago']);
+        $this->postJson('/api/cargos', ['id_usuario' => $ajeno->id, 'id_lote' => $loteAjeno->id,
+            'id_concepto_pago' => $conceptoAjeno->id, 'monto' => 100])->assertUnprocessable()
+            ->assertJsonValidationErrors(['id_usuario', 'id_lote', 'id_concepto_pago']);
+        $conceptoPropio = \App\Models\ConceptoPago::create(['nombre' => 'Cuota propia',
+            'id_fraccionamiento' => $this->usuario->id_fraccionamiento, 'periodicidad' => 'mensual']);
+        $this->postJson('/api/conceptos-pago/'.$conceptoPropio->id.'/asignar-lotes', ['lotes' => [$loteAjeno->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('lotes.0');
+        $this->putJson('/api/cargos/'.$this->cargoId, ['monto' => -1, 'monto_recargo' => -2])
+            ->assertUnprocessable()->assertJsonValidationErrors(['monto', 'monto_recargo']);
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'id_usuario' => $this->usuario->id]);
+    }
+
+    public function test_baja_conserva_cargo_rechaza_pago_y_permite_reactivar(): void
+    {
+        $this->deleteJson('/api/cargos/'.$this->cargoId)->assertOk();
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'activo' => 0, 'estatus' => 'cancelado']);
+        $this->postJson('/api/pagos', ['id_cargo' => $this->cargoId, 'monto' => 100, 'metodo_pago' => 'efectivo'])->assertUnprocessable();
+        $this->putJson('/api/cargos/'.$this->cargoId, ['activo' => true])->assertOk();
+        $this->assertDatabaseHas('cargos', ['id' => $this->cargoId, 'activo' => 1, 'estatus' => 'pendiente']);
     }
 
     private function prepararIntentResidente(string $status): \Mockery\MockInterface

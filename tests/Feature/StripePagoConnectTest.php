@@ -77,6 +77,34 @@ class StripePagoConnectTest extends TestCase
             'metadata' => $params['metadata']];
     }
 
+    public function test_aviso_de_tarjeta_identifica_al_pagador_en_un_lote_compartido(): void
+    {
+        $anterior = $this->residente;
+        $pagador = Usuario::create(['id_fraccionamiento' => $anterior->id_fraccionamiento, 'id_rol' => 2,
+            'nombre' => 'Pagador', 'email' => 'pagador@example.com', 'password' => 'password', 'activo' => true]);
+        $admin = Usuario::create(['id_fraccionamiento' => $anterior->id_fraccionamiento, 'id_rol' => 1,
+            'nombre' => 'Admin', 'email' => 'admin.shared@example.com', 'password' => 'password', 'activo' => true]);
+        $tipo = \App\Models\TipoResidente::create(['nombre' => 'Propietario', 'activo' => true]);
+        foreach ([$anterior, $pagador] as $persona) {
+            \App\Models\LoteUsuario::create(['id_lote' => $this->cargo->id_lote, 'id_usuario' => $persona->id,
+                'id_tipo_residente' => $tipo->id, 'activo' => true]);
+        }
+        $this->residente = $pagador;
+        $this->cargo->update(['id_usuario' => $pagador->id]);
+        Sanctum::actingAs($pagador);
+        $pi = null;
+        $this->transport = function ($m, $u, $h, $p) use (&$pi) {
+            if ($m === 'post') $pi = $this->pi($p);
+            return $this->respuesta($pi);
+        };
+        $this->iniciar()->assertOk();
+        $pi['status'] = 'succeeded'; $pi['amount_received'] = 10000;
+        $this->evento($pi)->assertOk();
+        $aviso = \App\Models\Notificacion::where('id_usuario', $admin->id)->latest('id')->firstOrFail();
+        $this->assertStringContainsString('perteneciente a Pagador', $aviso->descripcion);
+        $this->assertDatabaseHas('pagos', ['id_cargo' => $this->cargo->id, 'id_usuario' => $pagador->id, 'monto' => 100]);
+    }
+
     private function respuesta(array $pi): array { return [json_encode($pi), 200, []]; }
     private function iniciar(): \Illuminate\Testing\TestResponse { return $this->postJson('/api/pagos/stripe/intent', ['id_cargo' => $this->cargo->id]); }
     private function evento(array $pi, string $tipo = 'payment_intent.succeeded', ?string $cuenta = 'acct_fraccionamiento', bool $live = false): \Illuminate\Testing\TestResponse

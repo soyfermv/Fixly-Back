@@ -8,14 +8,14 @@ use Illuminate\Http\Request;
 
 class TipoReporteController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return response()->json(TipoReporte::where('activo', true)->get());
+        return response()->json(TipoReporte::disponiblesPara($request->user()->id_fraccionamiento)->where('activo', true)->get());
     }
 
     public function store(Request $request)
     {
-        $request->validate([
+        $data = $request->validate([
             'nombre'           => 'required|string|max:255',
             'descripcion'      => 'nullable|string',
             'comision'         => 'required|numeric|min:0',
@@ -24,7 +24,8 @@ class TipoReporteController extends Controller
         ]);
 
         // Al usar $request->all(), asegúrate de que 'recargo' esté en el $fillable del Modelo
-        $tipo = new TipoReporte($request->all());
+        $tipo = new TipoReporte($data);
+        $tipo->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $tipo->activo = true;
         $tipo->save();
 
@@ -33,15 +34,16 @@ class TipoReporteController extends Controller
         return response()->json(['message' => 'Tipo de reporte creado', 'tipo' => $tipo], 201);
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
-        $tipo = TipoReporte::where('activo', true)->findOrFail($id);
+        $tipo = TipoReporte::disponiblesPara($request->user()->id_fraccionamiento)->where('activo', true)->findOrFail($id);
         return response()->json($tipo);
     }
 
     public function update(Request $request, $id)
     {
-        $tipo = TipoReporte::findOrFail($id);
+        $tipo = TipoReporte::disponiblesPara($request->user()->id_fraccionamiento)->findOrFail($id);
+        abort_if($tipo->id_fraccionamiento === null, 403, 'El catálogo base de Fixly es de solo lectura. Crea un servicio propio de tu fraccionamiento.');
 
         $request->validate([
             'nombre'           => 'sometimes|string|max:255',
@@ -65,13 +67,15 @@ class TipoReporteController extends Controller
         return response()->json(['message' => 'Tipo de reporte actualizado', 'tipo' => $tipo]);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $tipo = TipoReporte::findOrFail($id);
+        $tipo = TipoReporte::disponiblesPara($request->user()->id_fraccionamiento)->findOrFail($id);
+        abort_if($tipo->id_fraccionamiento === null, 403, 'El catálogo base de Fixly es de solo lectura.');
 
         Bitacora::registrar(3, "Se eliminó el tipo de reporte: '{$tipo->nombre}'");
 
-        $tipo->delete();
+        $tipo->activo = false;
+        $tipo->save();
         return response()->json(['message' => 'Tipo de reporte eliminado correctamente']);
     }
 }

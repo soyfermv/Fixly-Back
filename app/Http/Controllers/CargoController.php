@@ -47,6 +47,8 @@ class CargoController extends Controller
         ]);
 
         $conceptoPago = ConceptoPago::find($request->id_concepto_pago);
+        $conceptoPago->asegurarManual();
+        $this->validarDestinatario($request, (int) $request->id_usuario, (int) $request->id_lote);
 
         $cargo = new Cargo();
         $cargo->id_concepto_pago   = $request->id_concepto_pago;
@@ -147,9 +149,15 @@ class CargoController extends Controller
         $data = array_filter($data, function ($value) {
             return $value !== '' && $value !== null;
         });
+        $usuarioDestino = (int) ($data['id_usuario'] ?? $cargo->id_usuario);
+        $loteDestino = (int) ($data['id_lote'] ?? $cargo->id_lote);
+        if ($usuarioDestino !== (int) $cargo->id_usuario || $loteDestino !== (int) $cargo->id_lote) {
+            $this->validarDestinatario($request, $usuarioDestino, $loteDestino);
+        }
 
         if (isset($data['id_concepto_pago'])) {
             $nuevoConcepto = ConceptoPago::find($data['id_concepto_pago']);
+            $nuevoConcepto->asegurarManual();
             $data['monto_recargo'] = $nuevoConcepto?->recargo ?? 0;
             $cargo->id_concepto_pago = $data['id_concepto_pago'];
             $cargo->fecha_emision = $data['fecha_emision'] ?? $cargo->fecha_emision;
@@ -189,6 +197,17 @@ class CargoController extends Controller
             'cargo' => $cargo
         ]);
         });
+    }
+
+    private function validarDestinatario(Request $request, int $usuario, int $lote): void
+    {
+        $valido = Usuario::whereKey($usuario)->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('activo', true)->where('id_rol', 2)
+            ->whereHas('lotes', fn ($query) => $query->whereKey($lote)->where('lotes.activo', true)
+                ->where('lotes.id_fraccionamiento', $request->user()->id_fraccionamiento)->where('lotes_usuarios.activo', true))->exists();
+        if (!$valido) throw \Illuminate\Validation\ValidationException::withMessages([
+            'id_usuario' => 'Selecciona un residente activo asignado a ese lote del mismo fraccionamiento.',
+        ]);
     }
 
     public function destroy(Request $request, $id)

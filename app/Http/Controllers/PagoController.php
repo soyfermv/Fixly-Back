@@ -107,9 +107,7 @@ class PagoController extends Controller
                 ->where('id_rol', 1)
                 ->get();
 
-            $dueño = Usuario::whereHas('lotes', function ($q) use ($pago) {
-                $q->where('lotes.id', $pago->cargo->id_lote);
-            })->first();
+            $dueño = Usuario::whereKey($pago->id_usuario)->where('id_fraccionamiento', $pago->id_fraccionamiento)->first();
 
             $nombreDueño = $dueño
                 ? "{$dueño->nombre} {$dueño->apellido_paterno}"

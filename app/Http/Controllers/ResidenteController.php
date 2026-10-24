@@ -18,6 +18,7 @@ class ResidenteController extends Controller
             ->map(function ($u) {
                 return [
                     'id' => $u->id,
+                    'activo' => $u->activo,
                     'nombre' => trim($u->nombre . ' ' . $u->apellido_paterno . ' ' . $u->apellido_materno),
                     'email' => $u->email,
                     'telefono' => $u->telefono,
@@ -154,6 +155,7 @@ class ResidenteController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
+        $usuario->asegurarEliminable();
         if ($usuario->foto_perfil) {
             $cloudinary = new \App\Services\CloudinaryService();
             $cloudinary->eliminar($usuario->foto_perfil);

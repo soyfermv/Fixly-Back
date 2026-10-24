@@ -51,13 +51,13 @@ class PwaNotificationsTest extends TestCase
         $reporte = new Reporte(['titulo' => 'Prueba']);
         $reporte->id = 12;
         $notifications = [new EstadoReporteNotification($reporte, 'resuelto'), new NuevoAvisoNotification('Aviso', 'Texto'), new NuevoCargoNotification('Cargo', 80), new PagoConfirmadoNotification('Cuota', 1000)];
-        $routes = ['/reportes/seguimiento/12', '/avisos', '/pagos', '/pagos'];
+        $routes = ['/reportes?categoria=anteriores&reporte=12', '/avisos', '/pagos', '/pagos'];
         foreach ($notifications as $i => $notification) {
             $this->assertTrue($notification->afterCommit);
             $this->assertNotContains('database', $notification->via($user));
             $this->assertSame($routes[$i], $notification->toWebPush($user, $notification)->toArray()['data']['url']);
         }
         $user->id_rol = 2;
-        $this->assertSame('/residente/reportes/12', $notifications[0]->toWebPush($user, $notifications[0])->toArray()['data']['url']);
+        $this->assertSame('/residente/reportes?categoria=anteriores&reporte=12', $notifications[0]->toWebPush($user, $notifications[0])->toArray()['data']['url']);
     }
 }

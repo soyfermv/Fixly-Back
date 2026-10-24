@@ -23,6 +23,7 @@ class Cargo extends Model
         'estatus',
         'activo',
         'origen',
+        'recargo_aplicado_hasta', 'periodo_cobro',
         'stripe_payment_intent_id',
         'stripe_payment_status',
     ];
@@ -36,6 +37,8 @@ class Cargo extends Model
             'fecha_emision'     => 'datetime',
             'fecha_vencimiento' => 'date:Y-m-d',
             'activo'            => 'boolean',
+            'recargo_aplicado_hasta' => 'date',
+            'periodo_cobro' => 'date',
         ];
     }
 
@@ -44,6 +47,11 @@ class Cargo extends Model
     public function conceptoPago()
     {
         return $this->belongsTo(ConceptoPago::class, 'id_concepto_pago');
+    }
+
+    public function reporte()
+    {
+        return $this->belongsTo(Reporte::class, 'id_reporte');
     }
 
     public function lote()
@@ -69,6 +77,8 @@ class Cargo extends Model
     /** Debe llamarse con el cargo bloqueado dentro de una transacción. */
     public function asegurarEditable(): void
     {
+        abort_if($this->origen === 'reporte', 409,
+            'La comisión de un reporte no puede modificarse ni eliminarse desde Finanzas. Se conserva el importe y su historial.');
         abort_if($this->estatus === 'pagado' || $this->pagos()->exists(), 409,
             'Este cargo tiene historial de pagos y no puede modificarse ni eliminarse.');
         abort_if(IntentoPagoStripe::where('id_cargo', $this->id)->where('estatus', '!=', 'canceled')->exists()
@@ -119,7 +129,13 @@ class Cargo extends Model
         if ($this->estatus !== $estatus) {
             $this->estatus = $estatus;
             if ($this->exists) {
-                $this->saveQuietly();
+                $actualizado = static::whereKey($this->id)->where('activo', true)
+                    ->whereIn('estatus', ['pendiente', 'vencido'])
+                    ->where('estatus', $this->getRawOriginal('estatus'))
+                    ->where('fecha_vencimiento', $this->getRawOriginal('fecha_vencimiento'))
+                    ->update(['estatus' => $estatus]);
+                if (!$actualizado) $this->refresh();
+                else $this->syncOriginalAttribute('estatus');
             }
         }
     }

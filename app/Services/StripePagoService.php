@@ -302,7 +302,7 @@ class StripePagoService
             ]);
             $concepto = $cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote = $cargo->lote?->numero ?? 'N/A';
-            $dueño = Usuario::whereHas('lotes', fn ($query) => $query->where('lotes.id', $cargo->id_lote))->first();
+            $dueño = $cargo->usuario;
             $nombreDueño = $dueño ? trim("{$dueño->nombre} {$dueño->apellido_paterno}") : 'N/A';
             Usuario::where('id_fraccionamiento', $cargo->id_fraccionamiento)->where('id_rol', 1)
                 ->each(function (Usuario $admin) use ($concepto, $pago, $lote, $nombreDueño) {

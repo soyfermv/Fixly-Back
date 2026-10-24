@@ -97,6 +97,9 @@ class AuthController extends Controller
         if (! $usuario || ! Hash::check($request->password, $usuario->password)) {
             return response()->json(['message' => 'Credenciales incorrectas'], 401);
         }
+        if (!$usuario->activo) {
+            return response()->json(['message' => 'Esta cuenta está desactivada. Contacta a la administración.'], 403);
+        }
 
         //if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {
         //    return response()->json([

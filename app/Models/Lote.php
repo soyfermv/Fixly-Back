@@ -8,6 +8,17 @@ class Lote extends Model
 {
     protected $table = 'lotes';
 
+    protected static function booted(): void
+    {
+        static::deleting(fn (self $lote) => $lote->asegurarEliminable());
+    }
+
+    public function asegurarEliminable(): void
+    {
+        abort_if($this->cargos()->exists() || $this->reportes()->whereNotNull('comision_aceptada_at')->exists(), 409,
+            'Este lote tiene historial financiero y no se puede eliminar. Desactívalo para conservar sus pagos y comisiones.');
+    }
+
     protected $fillable = [
         'numero',
         'manzana',
@@ -73,6 +84,6 @@ class Lote extends Model
             'lote_concepto', 
             'id_lote', 
             'id_concepto_pago'
-        )->withPivot('activo')->wherePivot('activo', true);
+        )->withPivot('activo')->withTimestamps()->wherePivot('activo', true);
     }
 }

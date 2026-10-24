@@ -45,7 +45,7 @@ class NuevoAvisoNotification extends Notification implements ShouldQueue
     {
         return (new WebPushMessage)
             ->title($this->titulo)
-            ->data(['url' => (int) $notifiable->id_rol === 2 ? '/residente/home' : '/avisos'])
+            ->data(['url' => (int) $notifiable->id_rol === 2 ? '/residente/avisos' : '/avisos'])
             ->icon('/pwa-192x192.png')
             ->body($this->mensaje)
             ->action('Ver en Fixly', 'open_app');

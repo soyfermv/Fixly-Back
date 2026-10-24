@@ -23,3 +23,8 @@ Schedule::job(new MarcarCargosVencidos)->daily();
 
 // 2. Aplica los recargos diarios acumulativos después de la medianoche
 Schedule::job(new AplicarRecargosDiarios)->dailyAt('00:01');
+
+// Multiple nodes are safe: row locks, unique occurrence tokens and durable leases.
+Schedule::command('residentes:recordatorios')->everyMinute()->withoutOverlapping(2);
+Schedule::command('residentes:recordatorios-estado')->everyFiveMinutes()->withoutOverlapping(2);
+Schedule::command('residentes:recordatorios-limpiar')->dailyAt('03:00')->withoutOverlapping(10);

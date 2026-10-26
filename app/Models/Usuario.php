@@ -30,6 +30,22 @@ protected $table = 'usuarios';
         'remember_token',
     ];
 
+    protected static function booted(): void
+    {
+        static::updated(function (self $usuario) {
+            if ($usuario->wasChanged('activo') && !$usuario->activo) $usuario->tokens()->delete();
+        });
+        static::deleting(fn (self $usuario) => $usuario->asegurarEliminable());
+    }
+
+    public function asegurarEliminable(): void
+    {
+        abort_if(Cargo::where('id_usuario', $this->id)->exists()
+            || Pago::where('id_usuario', $this->id)->exists()
+            || $this->reportes()->whereNotNull('comision_aceptada_at')->exists(), 409,
+            'Esta cuenta tiene historial financiero y no se puede eliminar. Desactívala para conservar sus pagos y comisiones.');
+    }
+
     protected function casts(): array
     {
         return [

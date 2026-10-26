@@ -11,18 +11,21 @@ class LoteController extends Controller
 {
     public function index(Request $request)
     {
+        \Illuminate\Support\Facades\Gate::authorize('consultar-finanzas');
         $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->with(['statusLote', 'propietario.usuario', 'propietario.tipoResidente'])
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->whereHas('usuarios', fn ($u) => $u->whereKey($request->user()->id)->where('lotes_usuarios.activo', true)))
+            ->with(['statusLote', 'propietario.usuario', 'propietario.tipoResidente', 'usuarios' => fn ($q) => $q->where('usuarios.id_fraccionamiento', $request->user()->id_fraccionamiento)->where('usuarios.id_rol', 2)->where('usuarios.activo', true)->where('lotes_usuarios.activo', true)])
             ->withCount([
-                'reportes as reportes_activos' => function ($query) {
-                    $query->where('activo', 1)
+                'reportes as reportes_activos' => function ($query) use ($request) {
+                    $query->visiblesPara($request->user())->where('activo', 1)
                         ->whereIn('estatus', ['abierto', 'en_proceso']);
                 }
             ])
             ->get()
-            ->map(function ($lote) {
+            ->map(function ($lote) use ($request) {
                 // Obtener datos del propietario desde la relación
                 $loteUsuario = $lote->propietario; // Esto es un LoteUsuario o null
+                $lote->unsetRelation('propietario');
                 
                 if ($loteUsuario && $loteUsuario->usuario) {
                     // Crear un objeto combinado con datos del usuario, pivote y tipo
@@ -44,24 +47,16 @@ class LoteController extends Controller
                 // Nota: si tu modelo ya tiene cast 'array', las coordenadas ya serán un array,
                 // pero la verificación no hace daño
                 
-                // ─── CALCULAR ADEUDOS ───────────────────────
-                $totalCargos = $lote->cargos()
-                    ->where('activo', 1)
-                    ->sum('monto');
-                
-                $totalPagos = DB::table('pagos')
-                    ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
-                    ->where('cargos.id_lote', $lote->id)
-                    ->where('pagos.activo', true)
-                    ->whereIn('pagos.estatus', ['pagado', 'pendiente', 'vencido'])
-                    ->sum('pagos.monto');
-                
-                $saldoPendiente = $totalCargos - $totalPagos;
-                $lote->total_cargos = $totalCargos;
-                $lote->total_pagos = $totalPagos;
-                $cuotaMensual = $lote->conceptos->first()->monto_base ?? 500;
-                $lote->meses_adeudo = $saldoPendiente > 0 ? ceil($saldoPendiente / $cuotaMensual) : 0;
-                $lote->tiene_adeudo = $saldoPendiente > 0;
+                $saldos = app(\App\Services\CargoService::class)->calcularAdeudo($lote, (int) $request->user()->id_rol === 2 ? $request->user()->id : null);
+                foreach ($saldos as $campo => $valor) $lote->$campo = $valor;
+                $cuotaMensual = (float) ($lote->conceptos->firstWhere('periodicidad', 'mensual')?->monto_base ?? 0);
+                $lote->meses_adeudo = $cuotaMensual > 0 ? (int) ceil($saldos['saldo_pendiente'] / $cuotaMensual) : 0;
+                $lote->residentes_asignados = $lote->usuarios->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->nombre])->values();
+                $lote->unsetRelation('usuarios');
+                if ((int) $request->user()->id_rol === 2) {
+                    $lote->residentes_asignados = $lote->residentes_asignados->where('id', $request->user()->id)->values();
+                    if ($loteUsuario && (int) $loteUsuario->id_usuario !== (int) $request->user()->id) $lote->propietario = null;
+                }
 
                 $lote->status_lote = $lote->getRelation('statusLote');
                 
@@ -120,8 +115,10 @@ class LoteController extends Controller
 
     public function show(Request $request, $id)
     {
+        \Illuminate\Support\Facades\Gate::authorize('consultar-finanzas');
             $lote = Lote::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->whereHas('usuarios', fn ($u) => $u->whereKey($request->user()->id)->where('lotes_usuarios.activo', true)))
             ->with(['statusLote', 'usuarios', 'propietario.usuario', 'propietario.tipoResidente'])
             ->withCount([
                 'reportes as reportes_activos' => function ($query) {
@@ -137,6 +134,7 @@ class LoteController extends Controller
         
         // ─── MISMA TRANSFORMACIÓN DEL PROPIETARIO ─────
         $loteUsuario = $lote->propietario;
+                $lote->unsetRelation('propietario');
         if ($loteUsuario && $loteUsuario->usuario) {
             $usuario = $loteUsuario->usuario;
             $lote->propietario = (object) [
@@ -156,41 +154,22 @@ class LoteController extends Controller
             $lote->coordenadas = json_decode($lote->coordenadas);
         }
         
-        // CALCULAR ADEUDOS (filtro de pagos solo por activo = 1)
-        $totalCargos = $lote->cargos()
-            ->where('activo', 1)
-            ->sum('monto');
-        
-        $totalPagos = DB::table('pagos')
-            ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
-            ->where('cargos.id_lote', $lote->id)
-            ->where('pagos.activo', 1)
-            ->sum('pagos.monto');
-        
-        $saldoPendiente = $totalCargos - $totalPagos;
-        
-        $lote->total_cargos = $totalCargos;
-        $lote->total_pagos = $totalPagos;
-        $lote->saldo_pendiente = $saldoPendiente;
-        $lote->tiene_adeudo = $saldoPendiente > 0;
-        
-        // Meses de adeudo (cuota fija $500, puedes ajustarlo)
-        $cuotaMensual = $lote->conceptos->first()->monto_base;
-        $lote->meses_adeudo = $saldoPendiente > 0 ? ceil($saldoPendiente / $cuotaMensual) : 0;
-        
-        // Listados adicionales para el modal
-        $lote->reportes_lista = $lote->reportes()
-            ->where('activo', 1)
-            ->whereIn('estatus', ['abierto', 'en_proceso'])
-            ->get(['id', 'titulo', 'estatus', 'fecha_reporte']);
-        
-        $lote->cargos_pendientes = $lote->cargos()
-            ->where('activo', 1)
-            ->whereDoesntHave('pagos', function($query) {
-                $query->where('activo', 1);
-            })
-            ->get(['id', 'concepto', 'monto', 'fecha_cargo']);
-        
+        $usuarioId = (int) $request->user()->id_rol === 2 ? $request->user()->id : null;
+        $saldos = app(\App\Services\CargoService::class)->calcularAdeudo($lote, $usuarioId);
+        foreach ($saldos as $campo => $valor) $lote->$campo = $valor;
+        $cuotaMensual = (float) ($lote->conceptos->firstWhere('periodicidad', 'mensual')?->monto_base ?? 0);
+        $lote->meses_adeudo = $cuotaMensual > 0 ? (int) ceil($saldos['saldo_pendiente'] / $cuotaMensual) : 0;
+        $lote->reportes_lista = $lote->reportes()->visiblesPara($request->user())->where('activo', true)
+            ->whereIn('estatus', ['abierto', 'en_proceso'])->get(['id', 'titulo', 'estatus', 'fecha_reporte']);
+        $lote->cargos_pendientes = $lote->cargos()->where('activo', true)->whereIn('estatus', ['pendiente', 'vencido'])
+            ->when($usuarioId !== null, fn ($q) => $q->where('id_usuario', $usuarioId))->with('conceptoPago')->get()
+            ->map(fn ($cargo) => ['id' => $cargo->id, 'concepto' => $cargo->conceptoPago?->nombre ?? 'Comisión por reporte',
+                'monto' => $cargo->total_a_pagar, 'fecha_cargo' => $cargo->fecha_emision]);
+        if ($usuarioId !== null) {
+            $lote->setRelation('usuarios', $lote->usuarios->where('id', $usuarioId)->values());
+            if ($loteUsuario && (int) $loteUsuario->id_usuario !== $usuarioId) $lote->propietario = null;
+        }
+
         return response()->json($lote);
     }
 
@@ -267,6 +246,7 @@ class LoteController extends Controller
             ], 422);
         }
 
+        $lote->asegurarEliminable();
         // 4. Registro de eliminación (antes del delete)
         Bitacora::registrar(3, "Se eliminó el lote {$lote->numero} de la manzana {$lote->manzana}");
 

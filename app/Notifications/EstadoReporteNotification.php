@@ -34,21 +34,30 @@ class EstadoReporteNotification extends Notification implements ShouldQueue
 
     public function toArray($notifiable)
     {
+        $etiqueta = \App\Models\Notificacion::etiquetaReporte($this->reporte->categoria);
+        $estado = match ($this->estado) {
+            'abierto' => 'Recibido', 'en_proceso' => 'En proceso', 'resuelto' => 'Resuelto',
+            'cerrado' => 'Cerrado', 'cancelado' => 'Cancelado', default => $this->estado,
+        };
         return [
             'tipo' => 'reporte',
-            'titulo' => "Reporte {$this->estado}",
-            'descripcion' => "Tu reporte \"{$this->reporte->titulo}\" cambió a {$this->estado}.",
-            'estado_reporte' => $this->estado
+            'titulo' => $etiqueta.' · '.$estado,
+            'descripcion' => $etiqueta.': "'.$this->reporte->titulo.'". '.$estado.'.',
+            'estado_reporte' => $this->estado,
+            'categoria_reporte' => $this->reporte->categoria,
+            'id_reporte' => $this->reporte->id,
+            'url' => \App\Models\Notificacion::rutaReporte((int) $notifiable->id_rol, $this->reporte->categoria, $this->reporte->id),
         ];
     }
 
     public function toWebPush($notifiable, $notification)
     {
+        $data = $this->toArray($notifiable);
         return (new WebPushMessage)
-            ->title("Reporte {$this->estado} ✓")
-            ->data(['url' => (int) $notifiable->id_rol === 2 ? '/residente/reportes/'.$this->reporte->id : '/reportes/seguimiento/'.$this->reporte->id])
+            ->title($data['titulo'])
+            ->data(['url' => $data['url'], 'categoriaReporte' => $data['categoria_reporte'], 'idReporte' => $data['id_reporte']])
             ->icon('/pwa-192x192.png')
-            ->body("Tu reporte \"{$this->reporte->titulo}\" cambió a {$this->estado}.")
+            ->body($data['descripcion'])
             ->action('Ver reporte', 'open_reporte');
     }
 }

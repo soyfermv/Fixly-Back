@@ -18,6 +18,7 @@ class Reporte extends Model
         'imagen',
         'estatus',
         'activo',
+        'categoria', 'ubicacion', 'servicio_solicitado', 'horario_preferido',
     ];
 
     protected $appends = ['imagen_url'];
@@ -28,12 +29,16 @@ class Reporte extends Model
 
         // El residente consulta sus reportes generales y los de sus lotes con asignación activa.
         if ((int) $usuario->id_rol === 2) {
+            $query->whereNotExists(fn ($ocultos) => $ocultos->selectRaw('1')->from('reportes_ocultos')
+                ->whereColumn('reportes_ocultos.id_reporte', 'reportes.id')->where('reportes_ocultos.id_usuario', $usuario->id));
             $query->where(function (Builder $visibles) use ($usuario) {
                 $visibles->where('id_usuario', $usuario->id)
-                    ->orWhereHas('lote', fn (Builder $lote) => $lote
+                    ->orWhere(fn (Builder $compartidos) => $compartidos
+                        ->where(fn (Builder $categoria) => $categoria->whereNull('categoria')->orWhere('categoria', '!=', 'domicilio'))
+                        ->whereHas('lote', fn (Builder $lote) => $lote
                         ->where('id_fraccionamiento', $usuario->id_fraccionamiento)
                         ->whereHas('usuarios', fn (Builder $usuarios) => $usuarios
-                            ->whereKey($usuario->id)->where('lotes_usuarios.activo', true)));
+                            ->whereKey($usuario->id)->where('lotes_usuarios.activo', true))));
             });
         }
     }
@@ -43,6 +48,11 @@ class Reporte extends Model
         return [
             'fecha_reporte' => 'date',
             'activo'        => 'boolean',
+            'presupuesto_monto' => 'decimal:2',
+            'comision_importe' => 'decimal:2',
+            'comision_aceptada_at' => 'datetime',
+            'presupuesto_version' => 'integer',
+            'presupuesto_respondido_at' => 'datetime',
         ];
     }
 
@@ -72,5 +82,10 @@ class Reporte extends Model
     {
         return $this->hasMany(SeguimientoReporte::class, 'id_reporte')
             ->orderBy('created_at', 'asc');
+    }
+
+    public function cargo()
+    {
+        return $this->hasOne(Cargo::class, 'id_reporte');
     }
 }

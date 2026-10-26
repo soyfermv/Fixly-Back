@@ -53,17 +53,29 @@ class SeguimientoReporteController extends Controller
                 'fecha_actualizacion' => now(),
             ]);
 
-            $estatusAnterior = trim(strtolower($reporte->estatus ?? ''));
-            $estatusNuevo    = trim(strtolower($request->estatus));
+            $this->actualizarEstado($reporte, $request->estatus);
 
-            $reporte->estatus = $request->estatus;
+            return response()->json($seguimiento->load('usuario'), 201);
+        });
+    }
+
+    private function actualizarEstado(Reporte $reporte, string $estado): void
+    {
+            $estatusAnterior = trim(strtolower($reporte->estatus ?? ''));
+            $estatusNuevo    = trim(strtolower($estado));
+
+            $reporte->estatus = $estado;
             $reporte->save();
+            if ($estatusAnterior !== $estatusNuevo) {
+                $reporte->usuario?->notify(new \App\Notifications\EstadoReporteNotification($reporte, $estado));
+            }
 
             // Notificar en app al residente
             Notificacion::crearDeReporte(
                 idUsuario: $reporte->id_usuario,
                 tituloReporte: $reporte->titulo,
-                estadoNuevo: $request->estatus
+                estadoNuevo: $estado,
+                    reporte: $reporte
             );
 
             // Generar cargo cuando cambia a 'resuelto'
@@ -79,11 +91,11 @@ class SeguimientoReporteController extends Controller
                     if ($residente) {
                         Notificacion::crearDePago(
                             idUsuario: $residente->id,
-                            concepto: "Comisión por reporte: {$reporte->titulo}",
+                            concepto: ($reporte->categoria === 'domicilio' ? 'Comisión por ayuda a domicilio: ' : 'Comisión por reporte: ').$reporte->titulo,
                             monto: (float) $cargo->monto
                         );
                         $residente->notify(new \App\Notifications\NuevoCargoNotification(
-                            "Comisión por Gestión de Reporte",
+                            $reporte->categoria === 'domicilio' ? 'Comisión por ayuda a domicilio' : 'Comisión por Gestión de Reporte',
                             (float) $cargo->monto,
                             "Resolución de reporte: {$reporte->titulo}"
                         ));
@@ -91,8 +103,6 @@ class SeguimientoReporteController extends Controller
                 }
             }
 
-            return response()->json($seguimiento->load('usuario'), 201);
-        });
     }
 
     public function show(Request $request, $id)
@@ -112,8 +122,11 @@ class SeguimientoReporteController extends Controller
             ->findOrFail($id);
 
         $request->validate([
+            'comentario' => 'sometimes|required|string',
+            'estatus' => 'sometimes|required|in:abierto,en_proceso,resuelto,cerrado,cancelado',
             'imagen' => 'nullable|image|max:2048',
         ]);
+
 
         $imagenPath = $seguimiento->imagen;
         if ($request->hasFile('imagen')) {
@@ -124,6 +137,14 @@ class SeguimientoReporteController extends Controller
             $imagenPath = $cloudinary->subir($request->file('imagen'), 'seguimientos');
         }
 
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $seguimiento, $imagenPath) {
+        $reporte = Reporte::whereKey($seguimiento->id_reporte)->lockForUpdate()->firstOrFail();
+        if ($request->has('estatus') && $request->estatus !== $seguimiento->estatus) {
+            abort_if(\App\Models\Cargo::where('id_reporte', $reporte->id)->exists()
+                || $reporte->seguimientos()->where('id', '>', $seguimiento->id)->exists(), 409,
+                'Este estado forma parte del historial. Agrega un nuevo seguimiento para cambiar el estado actual.');
+            $this->actualizarEstado($reporte, $request->estatus);
+        }
         $seguimiento->update([
             'comentario'          => $request->comentario ?? $seguimiento->comentario,
             'estatus'             => $request->estatus    ?? $seguimiento->estatus,
@@ -132,6 +153,7 @@ class SeguimientoReporteController extends Controller
         ]);
 
         return response()->json($seguimiento->load('usuario'));
+        });
     }
     public function destroy(Request $request, $id)
     {
@@ -140,6 +162,11 @@ class SeguimientoReporteController extends Controller
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
             ->findOrFail($id);
 
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($seguimiento) {
+        $reporte = Reporte::whereKey($seguimiento->id_reporte)->lockForUpdate()->firstOrFail();
+        abort_if($reporte->comision_aceptada_at || \App\Models\Cargo::where('id_reporte', $reporte->id)->exists(), 409,
+            'El seguimiento de un reporte con comisión debe conservarse como historial.');
+
         if ($seguimiento->imagen) {
             $cloudinary = new \App\Services\CloudinaryService();
             $cloudinary->eliminar($seguimiento->imagen);
@@ -147,5 +174,6 @@ class SeguimientoReporteController extends Controller
 
         $seguimiento->delete();
         return response()->json(['message' => 'Seguimiento eliminado']);
+        });
     }
 }

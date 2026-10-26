@@ -64,6 +64,42 @@ services:
       timeout: 10s
       retries: 3
 
+  reminder-worker:
+    extends:
+      service: backend
+    container_name: fixly-reminder-worker
+    ports: !reset []
+    volumes: !reset []
+    volumes_from: [backend]
+    command: ["php", "artisan", "queue:work", "--queue=reminders", "--sleep=1", "--tries=1", "--timeout=60", "--max-time=3600"]
+    stop_grace_period: 90s
+    healthcheck:
+      disable: true
+
+  queue-worker:
+    extends:
+      service: backend
+    container_name: fixly-queue-worker
+    ports: !reset []
+    volumes: !reset []
+    volumes_from: [backend]
+    command: ["php", "artisan", "queue:work", "--queue=default", "--sleep=1", "--tries=3", "--timeout=60", "--max-time=3600"]
+    stop_grace_period: 90s
+    healthcheck:
+      disable: true
+
+  scheduler:
+    extends:
+      service: backend
+    container_name: fixly-scheduler
+    ports: !reset []
+    volumes: !reset []
+    volumes_from: [backend]
+    command: ["php", "artisan", "schedule:work"]
+    stop_grace_period: 90s
+    healthcheck:
+      disable: true
+
   # Tu base de datos (si quieres incluirla aquí)
   db:
     image: mysql:8.0                    # Imagen oficial de MySQL

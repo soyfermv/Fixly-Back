@@ -73,6 +73,32 @@ class ReportesAlertasRolesTest extends TestCase
             'estatus' => 'abierto', 'activo' => 1];
     }
 
+    public function test_residente_borra_solo_de_su_lista_y_conserva_seguimiento_cargos_y_pagos(): void
+    {
+        $cargo = \App\Models\Cargo::create([
+            'id_reporte' => $this->reporteGeneral->id, 'id_usuario' => $this->residente->id,
+            'id_fraccionamiento' => $this->residente->id_fraccionamiento, 'id_lote' => null,
+            'monto' => 100, 'fecha_vencimiento' => now()->addDays(5), 'estatus' => 'pagado', 'activo' => true,
+        ]);
+        $pago = \App\Models\Pago::create([
+            'id_cargo' => $cargo->id, 'id_usuario' => $this->residente->id,
+            'id_fraccionamiento' => $this->residente->id_fraccionamiento, 'monto' => 100,
+            'fecha_pago' => now(), 'estatus' => 'pagado', 'activo' => true,
+        ]);
+        Sanctum::actingAs($this->vecino);
+        $this->deleteJson('/api/reportes/'.$this->reporteGeneral->id.'/mi-lista')->assertNotFound();
+        Sanctum::actingAs($this->residente);
+        $this->deleteJson('/api/reportes/'.$this->reporteGeneral->id.'/mi-lista')->assertOk();
+        $this->getJson('/api/reportes/'.$this->reporteGeneral->id)->assertNotFound();
+        $this->getJson('/api/reportes')->assertOk()->assertJsonCount(1);
+        $this->assertDatabaseHas('reportes', ['id' => $this->reporteGeneral->id]);
+        $this->assertDatabaseHas('seguimiento_reporte', ['id_reporte' => $this->reporteGeneral->id]);
+        $this->assertDatabaseHas('cargos', ['id' => $cargo->id, 'id_reporte' => $this->reporteGeneral->id]);
+        $this->assertDatabaseHas('pagos', ['id' => $pago->id, 'id_cargo' => $cargo->id]);
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/reportes/'.$this->reporteGeneral->id)->assertOk();
+    }
+
     public function test_residente_puede_crear_reportes_abiertos_en_su_lote_y_generales(): void
     {
         Sanctum::actingAs($this->residente);

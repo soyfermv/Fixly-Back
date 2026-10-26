@@ -2,6 +2,12 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
+    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
+    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
+});
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PermisosController;
@@ -174,6 +180,8 @@ Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
 
 // Reportes
 Route::prefix('reportes')->middleware(['auth:sanctum', 'can:consultar-reportes'])->group(function () {
+    Route::get('/mis-domicilios', [ReporteController::class, 'misDomicilios']);
+    Route::delete('/{id}/mi-lista', [ReporteController::class, 'ocultar']);
     Route::get('/', [ReporteController::class, 'index']);
     Route::post('/', [ReporteController::class, 'store']);
     Route::get('/{id}', [ReporteController::class, 'show']);
@@ -202,7 +210,8 @@ Route::prefix('residentes')->middleware(['auth:sanctum', 'can:administrar'])->gr
 });
 
 // Pagos (Conceptos)
-Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
+Route::prefix('conceptos-pago')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
+    Route::get('/listado', [ConceptoPagoController::class, 'listado'])->middleware('can:administrar');
     Route::get('/', [ConceptoPagoController::class, 'index']);
     Route::post('/', [ConceptoPagoController::class, 'store'])->middleware('can:administrar');
     Route::get('/{id}', [ConceptoPagoController::class, 'show']);
@@ -267,6 +276,7 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
 
 // Ruta notificacion para residente 
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
+    Route::delete('/', [NotificacionController::class, 'limpiarHistorial']);
     Route::get('/',                  [NotificacionController::class, 'index']);
     Route::patch('{id}/leer',        [NotificacionController::class, 'marcarLeida']);
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);

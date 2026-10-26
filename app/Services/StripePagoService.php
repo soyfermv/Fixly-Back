@@ -39,7 +39,7 @@ class StripePagoService
         return str_contains($secret, '_live_');
     }
 
-    public function prepararPago(Cargo $solicitado): array
+    public function prepararPago(Cargo $solicitado, bool $permitirRenovacion = true): array
     {
         // El intento debe quedar confirmado en BD antes de enviar una operación a Stripe.
         [$cargo, $intento] = DB::transaction(function () use ($solicitado) {
@@ -81,12 +81,42 @@ class StripePagoService
         }
         $this->guardarEstado($pi, $intento);
         $intento = $intento->fresh();
+        if ($intento->estatus === 'canceled' && $pi->status !== 'canceled') {
+            return $permitirRenovacion ? $this->prepararPago($solicitado, false)
+                : ['status' => 'canceled', 'message' => 'El formulario fue actualizado. Vuelve a consultar el cargo.'];
+        }
         if ($pi->status !== 'succeeded' && $intento->estatus === 'succeeded') {
             return ['status' => 'succeeded', 'message' => 'El pago ya fue confirmado.'];
         }
         if ($pi->status === 'succeeded') {
             $this->confirmSuccessfulPayment($pi, $intento->stripe_account_id);
             return ['status' => 'succeeded', 'message' => 'El pago ya fue confirmado.'];
+        }
+        // Un formulario abierto no congela una cuota antes de enviarla al banco.
+        // Nunca sustituir un pago que ya está procesándose o esperando autenticación.
+        $importeActual = (int) round((float) $cargo->fresh()->total_a_pagar * 100);
+        $vencido = $cargo->fecha_vencimiento && now()->startOfDay()->gt($cargo->fecha_vencimiento);
+        if ((!$intento->legacy || $vencido) && $importeActual !== $intento->importe_centavos
+            && in_array($pi->status, ['requires_payment_method', 'requires_confirmation'], true)) {
+            abort_unless($permitirRenovacion, 409, 'El importe cambió nuevamente. Vuelve a consultar el cargo.');
+            try {
+                $pi = $this->cancelarIntentoVencido($intento);
+            } catch (\Stripe\Exception\InvalidRequestException $exception) {
+                // Puede haberse confirmado en otra pestaña mientras intentábamos cancelarlo.
+                $pi = $this->retrievePaymentIntent($pi->id, $intento->stripe_account_id);
+                if (in_array($pi->status, ['requires_payment_method', 'requires_confirmation'], true)) throw $exception;
+            }
+            $this->guardarEstado($pi, $intento);
+            if ($pi->status === 'succeeded') {
+                $this->confirmSuccessfulPayment($pi, $intento->stripe_account_id);
+                return ['status' => 'succeeded', 'message' => 'El pago ya fue confirmado.'];
+            }
+            if ($pi->status === 'canceled') {
+                $resultado = $this->prepararPago($solicitado, false);
+                $resultado['amount_updated'] = true;
+                return $resultado;
+            }
+            // Si el banco comenzó a procesarlo, se conserva ese intento y su importe.
         }
         if (!in_array($pi->status, ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)) {
             return ['status' => $pi->status, 'message' => 'Tu pago está pendiente de confirmación. No realices otro pago.'];
@@ -157,7 +187,15 @@ class StripePagoService
 
     public function retrievePaymentIntent(string $paymentIntentId, ?string $cuentaId = null): PaymentIntent
     {
-        return $this->stripe->paymentIntents->retrieve($paymentIntentId, [], $cuentaId ? ['stripe_account' => $cuentaId] : []);
+        return $this->stripe->paymentIntents->retrieve($paymentIntentId, ['expand' => ['latest_charge']], $cuentaId ? ['stripe_account' => $cuentaId] : []);
+    }
+
+    public function cancelarIntentoVencido(IntentoPagoStripe $intento): PaymentIntent
+    {
+        $options = ['idempotency_key' => 'actualizar-importe-'.$intento->clave];
+        if ($intento->stripe_account_id) $options['stripe_account'] = $intento->stripe_account_id;
+        return $this->stripe->paymentIntents->cancel($intento->stripe_payment_intent_id,
+            ['cancellation_reason' => 'abandoned'], $options);
     }
 
     private function validarPaymentIntent(PaymentIntent $pi, IntentoPagoStripe $intento, Cargo $cargo): void
@@ -198,6 +236,7 @@ class StripePagoService
             $this->validarPaymentIntent($pi, $intento, $cargo);
             // Una respuesta atrasada no debe deshacer la confirmación de un webhook concurrente.
             if ($intento->estatus === 'succeeded' && $pi->status !== 'succeeded') return;
+            if ($intento->estatus === 'canceled' && $pi->status !== 'canceled') return;
             // Antes no se guardaba la cotización: recuperarla del intent original verificado.
             $importe = $intento->legacy && $intento->estatus === 'verificando_historico' ? (int) $pi->amount : $intento->importe_centavos;
             $intento->update(['stripe_payment_intent_id' => $pi->id, 'estatus' => $pi->status, 'importe_centavos' => $importe]);
@@ -229,7 +268,7 @@ class StripePagoService
         });
     }
 
-    public function confirmSuccessfulPayment(PaymentIntent $pi, ?string $cuentaId = null): void
+    public function confirmSuccessfulPayment(PaymentIntent $pi, ?string $cuentaId = null, ?int $fechaEvento = null): void
     {
         if ($pi->status !== 'succeeded') throw new UnexpectedValueException('Stripe todavía no ha confirmado el pago.');
         $intento = $this->resolverIntento($pi, $cuentaId);
@@ -237,7 +276,10 @@ class StripePagoService
         if ((int) $pi->amount_received !== $importe) {
             throw new UnexpectedValueException('El importe recibido no coincide con el intento de pago.');
         }
-        DB::transaction(function () use ($pi, $intento) {
+        // Fecha de la operación del proveedor, no la de una conciliación tardía.
+        $fechaOperacion = $pi->toArray()['latest_charge']['created'] ?? $fechaEvento;
+        $fechaPago = $fechaOperacion ? \Carbon\Carbon::createFromTimestamp($fechaOperacion, config('app.timezone')) : now();
+        DB::transaction(function () use ($pi, $intento, $fechaPago) {
             $cargo = Cargo::whereKey($intento->id_cargo)->lockForUpdate()->firstOrFail();
             $actual = IntentoPagoStripe::whereKey($intento->id)->lockForUpdate()->firstOrFail();
             $this->validarPaymentIntent($pi, $actual, $cargo);
@@ -256,11 +298,11 @@ class StripePagoService
                 'id_fraccionamiento' => $cargo->id_fraccionamiento,
                 'monto' => $actual->importe_centavos / 100, 'metodo_pago' => 'stripe',
                 'referencia' => $pi->id, 'email' => $actual->email_recibo,
-                'fecha_pago' => now(), 'estatus' => 'pagado', 'activo' => true,
+                'fecha_pago' => $fechaPago, 'estatus' => 'pagado', 'activo' => true,
             ]);
             $concepto = $cargo->conceptoPago?->nombre ?? 'Comisión por reporte';
             $lote = $cargo->lote?->numero ?? 'N/A';
-            $dueño = Usuario::whereHas('lotes', fn ($query) => $query->where('lotes.id', $cargo->id_lote))->first();
+            $dueño = $cargo->usuario;
             $nombreDueño = $dueño ? trim("{$dueño->nombre} {$dueño->apellido_paterno}") : 'N/A';
             Usuario::where('id_fraccionamiento', $cargo->id_fraccionamiento)->where('id_rol', 1)
                 ->each(function (Usuario $admin) use ($concepto, $pago, $lote, $nombreDueño) {
@@ -296,7 +338,7 @@ class StripePagoService
         // Leer el estado actual para evitar que un evento atrasado revierta un pago confirmado.
         $pi = $this->retrievePaymentIntent($piEvento->id, $cuentaId);
         if ($pi->status === 'succeeded') {
-            $this->confirmSuccessfulPayment($pi, $cuentaId);
+            $this->confirmSuccessfulPayment($pi, $cuentaId, $event->type === 'payment_intent.succeeded' ? ($data['created'] ?? null) : null);
         } else {
             $this->guardarEstado($pi, $intento);
         }

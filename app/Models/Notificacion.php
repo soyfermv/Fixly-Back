@@ -16,6 +16,7 @@ class Notificacion extends Model
         'leida',
         'estado_reporte',
         'monto_pago',
+        'id_reporte', 'categoria_reporte',
     ];
 
     protected $casts = [
@@ -31,7 +32,23 @@ class Notificacion extends Model
     /**
      * Notificación de cambio de estado en reporte
      */
-    public static function crearDeReporte(int $idUsuario, string $tituloReporte, string $estadoNuevo): self
+    public static function etiquetaReporte(?string $categoria): string
+    {
+        return match ($categoria) {
+            'domicilio' => 'Ayuda a domicilio',
+            'fraccionamiento' => 'Reporte del fraccionamiento',
+            default => 'Reporte anterior',
+        };
+    }
+
+    public static function rutaReporte(int $rol, ?string $categoria, ?int $id): string
+    {
+        $params = ['categoria' => in_array($categoria, ['domicilio', 'fraccionamiento'], true) ? $categoria : 'anteriores'];
+        if ($id) $params['reporte'] = $id;
+        return ($rol === 2 ? '/residente/reportes' : '/reportes').'?'.http_build_query($params);
+    }
+
+    public static function crearDeReporte(int $idUsuario, string $tituloReporte, string $estadoNuevo, ?Reporte $reporte = null): self
     {
         $titulos = [
             'abierto'   => 'Reporte recibido',
@@ -44,7 +61,7 @@ class Notificacion extends Model
         $descripciones = [
             'abierto'    => 'Tu reporte fue recibido y está en espera de atención.',
             'en_proceso' => 'Tu reporte está siendo atendido por el equipo.',
-            'resuelto' => 'Tu reporte fue resuelto y se generó una comisión de cobro.',
+            'resuelto' => 'Tu solicitud fue marcada como resuelta. Consulta los detalles en su seguimiento.',
             'cerrado'    => 'Tu reporte fue cerrado.',
             'cancelado'  => 'Tu reporte fue cancelado.',
         ];
@@ -52,10 +69,12 @@ class Notificacion extends Model
         return self::create([
             'id_usuario'     => $idUsuario,
             'tipo'           => 'reporte',
-            'titulo'         => $titulos[$estadoNuevo] ?? 'Reporte actualizado',
+            'titulo'         => ($reporte ? self::etiquetaReporte($reporte->categoria).' · ' : '').($titulos[$estadoNuevo] ?? 'Reporte actualizado'),
             'descripcion'    => ($descripciones[$estadoNuevo] ?? 'Tu reporte fue actualizado.') . " ({$tituloReporte})",
             'leida'          => false,
             'estado_reporte' => $estadoNuevo,
+            'id_reporte' => $reporte?->id,
+            'categoria_reporte' => $reporte?->categoria,
         ]);
     }
 
@@ -87,15 +106,17 @@ class Notificacion extends Model
             'monto_pago'  => $monto,
         ]);
     }
-    public static function crearDeReporteParaAdmin(int $idAdmin, string $tituloReporte, string $nombreResidente): self
+    public static function crearDeReporteParaAdmin(int $idAdmin, string $tituloReporte, string $nombreResidente, ?Reporte $reporte = null): self
     {
         return self::create([
             'id_usuario'     => $idAdmin,
             'tipo'           => 'reporte',
-            'titulo'         => 'Nuevo reporte recibido',
+            'titulo'         => $reporte ? self::etiquetaReporte($reporte->categoria).' · Nueva solicitud' : 'Nuevo reporte recibido',
             'descripcion'    => "Se registró un nuevo reporte: \"{$tituloReporte}\" por {$nombreResidente}.",
             'leida'          => false,
             'estado_reporte' => 'abierto',
+            'id_reporte' => $reporte?->id,
+            'categoria_reporte' => $reporte?->categoria,
         ]);
     }
     public static function crearDePagoParaAdmin(int $idAdmin, string $concepto, float $monto, string $lote, string $dueño): self

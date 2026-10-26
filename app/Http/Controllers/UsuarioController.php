@@ -123,6 +123,7 @@ class UsuarioController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
+        $usuario->asegurarEliminable();
         // 4. Registro de eliminación en bitácora (antes del delete)
         Bitacora::registrar(3, "Se eliminó al usuario: {$usuario->nombre} {$usuario->apellido_paterno}");
 

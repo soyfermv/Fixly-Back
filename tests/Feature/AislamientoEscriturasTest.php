@@ -57,6 +57,48 @@ class AislamientoEscriturasTest extends TestCase
         return compact('usuario', 'lote', 'asignacion', 'reporte', 'seguimiento');
     }
 
+    public function test_admin_actualiza_solo_su_foto_desde_perfil(): void
+    {
+        $propio = $this->fraccionamientos[0]['usuario'];
+        $ajeno = $this->fraccionamientos[1]['usuario'];
+        $cloudinary = Mockery::mock(CloudinaryService::class);
+        $cloudinary->shouldReceive('subir')->once()->with(Mockery::any(), 'usuarios')
+            ->andReturn('https://example.test/admin.jpg');
+        $this->app->instance(CloudinaryService::class, $cloudinary);
+        Sanctum::actingAs($propio);
+
+        $this->post('/api/perfil', [
+            'id' => $ajeno->id,
+            'foto_perfil' => UploadedFile::fake()->createWithContent('perfil.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5WQAAAAASUVORK5CYII=')),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('usuario.foto_perfil', 'https://example.test/admin.jpg');
+
+        $this->assertSame('https://example.test/admin.jpg', $propio->fresh()->foto_perfil);
+        $this->assertNull($ajeno->fresh()->foto_perfil);
+    }
+
+    public function test_cambiar_tipo_actualiza_la_asignacion_y_desactiva_duplicados(): void
+    {
+        $propio = $this->fraccionamientos[0];
+        $duplicado = LoteUsuario::create([
+            'id_lote' => $propio['lote']->id,
+            'id_usuario' => $propio['usuario']->id,
+            'id_tipo_residente' => 2,
+            'activo' => true,
+        ]);
+        Sanctum::actingAs($propio['usuario']);
+
+        $this->putJson('/api/lotes-usuarios/'.$propio['asignacion']->id, [
+            'id_tipo_residente' => 2, 'activo' => true,
+        ])->assertOk();
+
+        $this->assertSame(2, (int) $propio['asignacion']->fresh()->id_tipo_residente);
+        $this->assertTrue($propio['asignacion']->fresh()->activo);
+        $this->assertFalse($duplicado->fresh()->activo);
+        $this->assertSame(1, LoteUsuario::where('id_lote', $propio['lote']->id)
+            ->where('id_usuario', $propio['usuario']->id)->where('activo', true)->count());
+    }
+
     public function test_no_se_pueden_editar_ni_desactivar_asignaciones_ajenas(): void
     {
         foreach ($this->fraccionamientos as $indice => $propio) {

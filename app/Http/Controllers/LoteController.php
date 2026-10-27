@@ -14,7 +14,12 @@ class LoteController extends Controller
         \Illuminate\Support\Facades\Gate::authorize('consultar-finanzas');
         $lotes = Lote::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->whereHas('usuarios', fn ($u) => $u->whereKey($request->user()->id)->where('lotes_usuarios.activo', true)))
-            ->with(['statusLote', 'propietario.usuario', 'propietario.tipoResidente', 'usuarios' => fn ($q) => $q->where('usuarios.id_fraccionamiento', $request->user()->id_fraccionamiento)->where('usuarios.id_rol', 2)->where('usuarios.activo', true)->where('lotes_usuarios.activo', true)])
+            ->with(['statusLote', 'propietario.usuario', 'propietario.tipoResidente', 'usuarios' => fn ($q) => $q
+                ->join('tipos_residente', 'tipos_residente.id', '=', 'lotes_usuarios.id_tipo_residente')
+                ->addSelect('usuarios.*', 'tipos_residente.nombre as tipo_residente')
+                ->withPivot('id')
+                ->orderByDesc('lotes_usuarios.id')
+                ->where('usuarios.id_fraccionamiento', $request->user()->id_fraccionamiento)->where('usuarios.id_rol', 2)->where('usuarios.activo', true)->where('lotes_usuarios.activo', true)])
             ->withCount([
                 'reportes as reportes_activos' => function ($query) use ($request) {
                     $query->visiblesPara($request->user())->where('activo', 1)
@@ -31,6 +36,8 @@ class LoteController extends Controller
                     // Crear un objeto combinado con datos del usuario, pivote y tipo
                     $usuario = $loteUsuario->usuario;
                     $lote->propietario = (object) [
+                        'id'             => $loteUsuario->id,
+                        'id_usuario'     => $usuario->id,
                         'nombre'         => trim($usuario->nombre . ' ' . $usuario->apellido_paterno . ' ' . ($usuario->apellido_materno ?? '')),
                         'email'          => $usuario->email,
                         'telefono'       => $usuario->telefono,
@@ -51,7 +58,13 @@ class LoteController extends Controller
                 foreach ($saldos as $campo => $valor) $lote->$campo = $valor;
                 $cuotaMensual = (float) ($lote->conceptos->firstWhere('periodicidad', 'mensual')?->monto_base ?? 0);
                 $lote->meses_adeudo = $cuotaMensual > 0 ? (int) ceil($saldos['saldo_pendiente'] / $cuotaMensual) : 0;
-                $lote->residentes_asignados = $lote->usuarios->map(fn ($u) => ['id' => $u->id, 'nombre' => $u->nombre])->values();
+                $lote->residentes_asignados = $lote->usuarios->map(fn ($u) => [
+                    'id' => $u->id,
+                    'id_asignacion' => $u->pivot->id,
+                    'id_tipo_residente' => $u->pivot->id_tipo_residente,
+                    'nombre' => trim($u->nombre . ' ' . $u->apellido_paterno . ' ' . ($u->apellido_materno ?? '')),
+                    'tipo' => $u->tipo_residente,
+                ])->values();
                 $lote->unsetRelation('usuarios');
                 if ((int) $request->user()->id_rol === 2) {
                     $lote->residentes_asignados = $lote->residentes_asignados->where('id', $request->user()->id)->values();
@@ -59,6 +72,14 @@ class LoteController extends Controller
                 }
 
                 $lote->status_lote = $lote->getRelation('statusLote');
+                $actual = $lote->residentes_asignados->first();
+                $lote->residente_actual = $actual ? [
+                    'id' => $actual['id_asignacion'],
+                    'id_usuario' => $actual['id'],
+                    'id_tipo_residente' => $actual['id_tipo_residente'],
+                    'nombre' => $actual['nombre'],
+                    'tipo' => $actual['tipo'],
+                ] : null;
                 
                 return $lote;
             });
@@ -138,6 +159,7 @@ class LoteController extends Controller
         if ($loteUsuario && $loteUsuario->usuario) {
             $usuario = $loteUsuario->usuario;
             $lote->propietario = (object) [
+                'id'             => $loteUsuario->id,
                 'nombre'         => trim($usuario->nombre . ' ' . $usuario->apellido_paterno . ' ' . ($usuario->apellido_materno ?? '')),
                 'email'          => $usuario->email,
                 'telefono'       => $usuario->telefono,

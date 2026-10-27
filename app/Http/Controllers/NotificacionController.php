@@ -26,6 +26,10 @@ class NotificacionController extends Controller
                 'fecha'          => $n->created_at->toISOString(),
                 'estadoReporte'  => $n->estado_reporte,
                 'montoPago'      => $n->monto_pago,
+                'idReporte' => $n->id_reporte,
+                'categoriaReporte' => $n->categoria_reporte,
+                'url' => $n->tipo === 'reporte' && ($n->id_reporte || $n->categoria_reporte)
+                    ? Notificacion::rutaReporte((int) $request->user()->id_rol, $n->categoria_reporte, $n->id_reporte) : null,
             ]);
 
         return response()->json($notificaciones);
@@ -57,5 +61,19 @@ class NotificacionController extends Controller
             ->update(['leida' => true]);
 
         return response()->json(['message' => 'Todas las notificaciones marcadas como leídas']);
+    }
+
+    public function limpiarHistorial(Request $request): JsonResponse
+    {
+        $data = $request->validate(['hasta_id' => 'required|integer|min:1']);
+        // El límite conserva las notificaciones que lleguen después de la confirmación.
+        $eliminadas = Notificacion::where('id_usuario', $request->user()->id)
+            ->where('id', '<=', $data['hasta_id'])->delete();
+
+        return response()->json([
+            'message' => 'Historial de notificaciones eliminado de tu cuenta.',
+            'eliminadas' => $eliminadas,
+            'eliminadas_hasta' => (int) $data['hasta_id'],
+        ]);
     }
 }

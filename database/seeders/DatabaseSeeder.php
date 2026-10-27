@@ -24,6 +24,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
+            AddImagenPersonalizadaFeatureSeeder::class,
             SeedRoles::class,
             SeederModulos::class,
             SeedPermisos::class,

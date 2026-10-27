@@ -63,6 +63,11 @@ class SeedPermisos extends Seeder
         ];
         
         foreach ($permisos as $permiso) {
+            // Conservar los permisos existentes e insertar solo los faltantes.
+            if (DB::table('permisos')->where('clave', $permiso['clave'])->exists()) {
+                continue;
+            }
+
             DB::table('permisos')->insert([
                 'nombre' => $permiso['nombre'],
                 'clave' => $permiso['clave'],

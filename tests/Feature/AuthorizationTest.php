@@ -43,6 +43,25 @@ class AuthorizationTest extends TestCase
         }
         $casos['PATCH usuarios/1'] = ['PATCH', '/api/usuarios/1'];
 
+        foreach (['estatus-lote', 'acciones', 'lotes', 'lotes-usuarios', 'avisos', 'conceptos-pago',
+            'tipo-reporte', 'seguimiento-reporte'] as $recurso) {
+            $casos["POST $recurso"] = ['POST', "/api/$recurso"];
+            foreach (['PUT', 'DELETE'] as $metodo) {
+                $casos["$metodo $recurso/1"] = [$metodo, "/api/$recurso/1"];
+            }
+        }
+        foreach (['PUT', 'DELETE'] as $metodo) {
+            $casos["$metodo reportes/1"] = [$metodo, '/api/reportes/1'];
+        }
+        $casos['PATCH estatus-lote/1'] = ['PATCH', '/api/estatus-lote/1'];
+        $casos['PUT fraccionamiento'] = ['PUT', '/api/fraccionamiento'];
+        $casos['POST imagen'] = ['POST', '/api/fraccionamiento/imagen'];
+        $casos['DELETE imagen'] = ['DELETE', '/api/fraccionamiento/imagen'];
+        $casos['POST plano'] = ['POST', '/api/fraccionamiento/plano'];
+        $casos['POST asignar-lotes'] = ['POST', '/api/conceptos-pago/1/asignar-lotes'];
+        $casos['GET dashboard'] = ['GET', '/api/dashboard/2026'];
+        $casos['GET bitacoras'] = ['GET', '/api/bitacoras'];
+
         return $casos;
     }
 
@@ -79,6 +98,28 @@ class AuthorizationTest extends TestCase
             foreach (['usuarios', 'roles', 'permisos', 'residentes', 'cargos', 'pagos'] as $recurso) {
                 $this->getJson("/api/$recurso")->assertForbidden();
             }
+        }
+    }
+
+    public function test_nuevas_operaciones_administrativas_rechazan_vigilantes_roles_desconocidos_e_inactivos(): void
+    {
+        foreach ([[3, true], [999, true], [1, false], [2, false], [3, false]] as [$rol, $activo]) {
+            $this->autenticar($rol, $activo);
+            foreach (self::accionesAdministrativas() as [$metodo, $ruta]) {
+                $this->json($metodo, $ruta, [])->assertForbidden();
+            }
+        }
+        $this->assertDatabaseCount('usuarios', 0);
+        $this->assertDatabaseCount('reportes', 0);
+        $this->assertDatabaseCount('alertas_panico', 0);
+    }
+
+    public function test_administrador_conserva_validacion_en_las_nuevas_altas(): void
+    {
+        $this->autenticar(1);
+        foreach (['estatus-lote', 'acciones', 'lotes', 'lotes-usuarios', 'avisos', 'conceptos-pago',
+            'tipo-reporte', 'reportes', 'seguimiento-reporte', 'fraccionamiento/imagen', 'fraccionamiento/plano'] as $recurso) {
+            $this->postJson('/api/'.$recurso, [])->assertUnprocessable();
         }
     }
 

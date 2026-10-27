@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\RegisterRequest;
 use App\Models\Fraccionamiento;
+use App\Models\Plan;
 use App\Models\Usuario;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\JsonResponse;
@@ -18,10 +19,21 @@ class AuthController extends Controller
         DB::beginTransaction();
 
         try {
+            // Obtener el ID real del plan gratuito antes de crear registros.
+            $planGratis = Plan::where('slug', 'gratis')->first();
+
+            if (!$planGratis) {
+                DB::rollBack();
+
+                return response()->json([
+                    'message' => 'El plan gratuito no está configurado. Contacta al administrador.',
+                ], 503);
+            }
+
             $fraccionamiento = new Fraccionamiento();
             $fraccionamiento->nombre = $request->nombre_fraccionamiento;
             $fraccionamiento->activo = true;
-            $fraccionamiento->id_plan = 1; // Plan Gratis por defecto
+            $fraccionamiento->id_plan = $planGratis->id;
             $fraccionamiento->save();
 
             $usuario = new Usuario();
@@ -84,6 +96,9 @@ class AuthController extends Controller
 
         if (! $usuario || ! Hash::check($request->password, $usuario->password)) {
             return response()->json(['message' => 'Credenciales incorrectas'], 401);
+        }
+        if (!$usuario->activo) {
+            return response()->json(['message' => 'Esta cuenta está desactivada. Contacta a la administración.'], 403);
         }
 
         //if ($usuario->id_rol == 1 && ! $usuario->hasVerifiedEmail()) {

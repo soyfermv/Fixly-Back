@@ -1,85 +1,20 @@
 # Fixly Backend
 
-Sistema de gestión Fixly.
+API Laravel 12 de Fixly. Requiere PHP 8.2+; el entorno Docker incluye MySQL y los procesos de notificaciones y programación.
 
-## Instalación para desarrollo
+## Historial y actualización del equipo
 
-### Pre-requisitos
-- Docker Desktop
-- PHP 8.2+
-- Composer
-- Node.js 18+
+La guía contiene el historial de cambios, las ocho migraciones nuevas, actualización con Docker, primera instalación, alternativa con PHP local y comandos seguros de pruebas.
 
-### Pasos de instalación
+- [Guía del equipo: backend](docs/GUIA_EQUIPO_BACK.md)
+- [Revisión de integridad de pagos y separación entre cuentas](docs/revision-integridad-pagos.md)
+- [Operación de recordatorios y workers](docs/recordatorios-operacion.md)
+- [Reglas de reportes y ayuda a domicilio](docs/solicitudes-y-presupuestos.md)
 
-1. **Clonar el repositorio**
-```bash
-git clone https://github.com/tu-usuario/Fixly-Back.git
-cd Fixly-Back
-```
+## Antes de ejecutar comandos
 
-2. **Configurar variables de entorno**
-```bash
-cp .env.example .env
-```
+Ejecutar desde Fixly-Back y usar el archivo Docker-compose.yml con su nombre exacto. Conservar la configuración y las credenciales del entorno. No regenerar APP_KEY en una actualización ni borrar tablas o volúmenes.
 
-Editar `.env` y configurar la base de datos:
-```env
-DB_HOST=127.0.0.1
-DB_PORT=3307
-DB_DATABASE=fixly
-DB_USERNAME=f1xlyusr
-DB_PASSWORD=F1X!yPasWd.
-```
+Las migraciones se aplican con php artisan migrate en el backend/base realmente utilizados. Los workers y el scheduler deben permanecer activos; abrir la API no los reemplaza.
 
-3. **Levantar contenedor de MySQL**
-```bash
-docker compose up -d
-```
-
-4. **Instalar dependencias**
-```bash
-composer install
-npm install
-```
-
-5. **Configurar Laravel**
-```bash
-php artisan key:generate
-php artisan migrate
-php artisan db:seed
-```
-
-6. **Iniciar servidor**
-```bash
-php artisan serve
-```
-
-Abrir: http://localhost:8000
-
-## Comandos útiles
-
-```bash
-# Ver logs de MySQL
-docker compose logs -f db
-
-# Detener contenedores
-docker compose down
-
-# Reiniciar contenedores
-docker compose restart
-
-# Limpiar cache
-php artisan config:clear
-php artisan cache:clear
-
-# Ver rutas
-php artisan route:list
-```
-
-## Tecnologías
-
-- Laravel 12
-- MySQL 8.0
-- Vite
-- Docker
+Los cambios de frontend y backend se deben recibir juntos desde la rama acordada por el equipo. La existencia de esta documentación no significa que los cambios ya estén publicados.

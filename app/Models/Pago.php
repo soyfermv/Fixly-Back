@@ -35,6 +35,15 @@ class Pago extends Model
         return $this->belongsTo(Cargo::class, 'id_cargo');
     }
 
+    public function asegurarManual(): void
+    {
+        abort_if(strtolower((string) $this->metodo_pago) === 'stripe'
+            || str_starts_with((string) $this->referencia, 'pi_')
+            || ($this->cargo?->stripe_payment_intent_id && $this->cargo?->stripe_payment_status !== 'canceled')
+            || IntentoPagoStripe::where('id_cargo', $this->id_cargo)->where('estatus', 'succeeded')->exists(), 409,
+            'Un pago de Stripe no puede editarse ni anularse localmente. Requiere un proceso de reembolso y conciliación.');
+    }
+
     public function usuario()
     {
         return $this->belongsTo(Usuario::class, 'id_usuario');

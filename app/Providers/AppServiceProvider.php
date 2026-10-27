@@ -25,6 +25,15 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('consultar-finanzas', fn (Usuario $usuario) =>
             $usuario->activo && in_array((int) $usuario->id_rol, [1, 2], true)
         );
+        Gate::define('consultar-reportes', fn (Usuario $usuario) =>
+            $usuario->activo && in_array((int) $usuario->id_rol, [1, 2], true)
+        );
+        Gate::define('enviar-alertas', fn (Usuario $usuario) =>
+            $usuario->activo && (int) $usuario->id_rol === 2
+        );
+        Gate::define('atender-alertas', fn (Usuario $usuario) =>
+            $usuario->activo && in_array((int) $usuario->id_rol, [1, 3], true)
+        );
 
         //Aqui esta el contenido que muestra el correo
         VerifyEmail::toMailUsing(function ($notifiable, $url) {

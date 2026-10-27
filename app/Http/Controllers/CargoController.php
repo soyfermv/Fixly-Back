@@ -8,6 +8,8 @@ use App\Models\ConceptoPago;
 use App\Models\Usuario;
 use App\Notifications\NuevoCargoNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class CargoController extends Controller
 {
@@ -15,21 +17,11 @@ class CargoController extends Controller
     {
         $usuario = $request->user();
         $query = Cargo::where('id_fraccionamiento', $usuario->id_fraccionamiento)
-            ->with(['usuario', 'lote', 'conceptoPago']);
+            ->with(['usuario', 'lote', 'conceptoPago', 'pagos']);
 
-        // Si el usuario es Residente (Rol 2), filtrar únicamente por los cargos de su lote
+        // El residente consulta sus cargos, incluidos los que no tienen lote.
         if ($usuario->id_rol == 2) {
-            $loteUsuario = \Illuminate\Support\Facades\DB::table('lotes_usuarios')
-                ->where('id_usuario', $usuario->id)
-                ->where('activo', 1)
-                ->first();
-
-            if ($loteUsuario) {
-                $query->where('id_lote', $loteUsuario->id_lote);
-            } else {
-                // Si no tiene lote activo asociado, no devuelve cargos
-                return response()->json([]);
-            }
+            $query->where('id_usuario', $usuario->id);
         }
 
         $cargos = $query->get()->map(function ($cargo) {
@@ -46,14 +38,17 @@ class CargoController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_concepto_pago'  => 'required|exists:concepto_pago,id',
-            'id_usuario'        => 'required|exists:usuarios,id',
-            'id_lote'           => 'required|exists:lotes,id',
-            'monto'             => 'required|numeric',
+            'id_concepto_pago'  => ['required', Rule::exists('concepto_pago', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'id_usuario'        => ['required', Rule::exists('usuarios', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'id_lote'           => ['required', Rule::exists('lotes', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'monto'             => 'required|numeric|min:0|decimal:0,2',
+            'monto_recargo'     => 'sometimes|numeric|min:0|decimal:0,2',
             'fecha_emision'     => 'sometimes|date',
         ]);
 
         $conceptoPago = ConceptoPago::find($request->id_concepto_pago);
+        $conceptoPago->asegurarManual();
+        $this->validarDestinatario($request, (int) $request->id_usuario, (int) $request->id_lote);
 
         $cargo = new Cargo();
         $cargo->id_concepto_pago   = $request->id_concepto_pago;
@@ -102,7 +97,8 @@ class CargoController extends Controller
     {
         $cargo = Cargo::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->with(['usuario', 'lote', 'conceptoPago'])
+            ->when((int) $request->user()->id_rol === 2, fn ($query) => $query->where('id_usuario', $request->user()->id))
+            ->with(['usuario', 'lote', 'conceptoPago', 'pagos'])
             ->firstOrFail();
 
         $cargo->sincronizarEstatusPorVencimiento();
@@ -116,16 +112,22 @@ class CargoController extends Controller
 
     public function update(Request $request, $id)
     {
+        return DB::transaction(function () use ($request, $id) {
         $cargo = Cargo::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->lockForUpdate()
             ->firstOrFail();
 
+        $cargo->asegurarEditable();
+
         $request->validate([
-            'id_concepto_pago'  => 'sometimes|nullable|exists:concepto_pago,id',
-            'id_usuario'        => 'sometimes|exists:usuarios,id',
-            'id_lote'           => 'sometimes|exists:lotes,id',
-            'monto'             => 'sometimes|numeric',
-            'pago_total'        => 'sometimes|numeric',
+            'id_concepto_pago'  => ['sometimes', 'nullable', Rule::exists('concepto_pago', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'id_usuario'        => ['sometimes', Rule::exists('usuarios', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'id_lote'           => ['sometimes', 'nullable', Rule::exists('lotes', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)],
+            'monto'             => 'sometimes|numeric|min:0|decimal:0,2',
+            'pago_total'        => 'sometimes|numeric|min:0|decimal:0,2',
+            'monto_recargo'     => 'sometimes|numeric|min:0|decimal:0,2',
+            'activo'            => 'sometimes|boolean',
             'fecha_emision'     => 'sometimes|date',
         ]);
 
@@ -137,6 +139,7 @@ class CargoController extends Controller
             'pago_total',
             'monto_recargo',
             'fecha_emision',
+            'activo',
         ]);
 
         if (isset($data['id_concepto_pago']) && $data['id_concepto_pago'] == 0) {
@@ -146,9 +149,15 @@ class CargoController extends Controller
         $data = array_filter($data, function ($value) {
             return $value !== '' && $value !== null;
         });
+        $usuarioDestino = (int) ($data['id_usuario'] ?? $cargo->id_usuario);
+        $loteDestino = (int) ($data['id_lote'] ?? $cargo->id_lote);
+        if ($usuarioDestino !== (int) $cargo->id_usuario || $loteDestino !== (int) $cargo->id_lote) {
+            $this->validarDestinatario($request, $usuarioDestino, $loteDestino);
+        }
 
         if (isset($data['id_concepto_pago'])) {
             $nuevoConcepto = ConceptoPago::find($data['id_concepto_pago']);
+            $nuevoConcepto->asegurarManual();
             $data['monto_recargo'] = $nuevoConcepto?->recargo ?? 0;
             $cargo->id_concepto_pago = $data['id_concepto_pago'];
             $cargo->fecha_emision = $data['fecha_emision'] ?? $cargo->fecha_emision;
@@ -165,6 +174,9 @@ class CargoController extends Controller
         }
 
         $cargo->update($data);
+        if ($cargo->activo && $cargo->estatus === 'cancelado' && array_key_exists('activo', $data)) {
+            $cargo->update(['estatus' => 'pendiente']);
+        }
 
         $cargo->refresh();
         $cargo->load('conceptoPago');
@@ -184,22 +196,39 @@ class CargoController extends Controller
             'message' => 'Cargo actualizado con éxito',
             'cargo' => $cargo
         ]);
+        });
+    }
+
+    private function validarDestinatario(Request $request, int $usuario, int $lote): void
+    {
+        $valido = Usuario::whereKey($usuario)->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->where('activo', true)->where('id_rol', 2)
+            ->whereHas('lotes', fn ($query) => $query->whereKey($lote)->where('lotes.activo', true)
+                ->where('lotes.id_fraccionamiento', $request->user()->id_fraccionamiento)->where('lotes_usuarios.activo', true))->exists();
+        if (!$valido) throw \Illuminate\Validation\ValidationException::withMessages([
+            'id_usuario' => 'Selecciona un residente activo asignado a ese lote del mismo fraccionamiento.',
+        ]);
     }
 
     public function destroy(Request $request, $id)
     {
+        return DB::transaction(function () use ($request, $id) {
         $cargo = Cargo::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->with(['conceptoPago', 'lote'])
+            ->lockForUpdate()
             ->firstOrFail();
+
+        $cargo->asegurarEditable();
 
         $concepto = $cargo->conceptoPago?->nombre ?? 'N/A';
         $lote     = $cargo->lote?->numero ?? 'N/A';
 
         Bitacora::registrar(3, "Se eliminó el cargo de '{$concepto}' por $ {$cargo->monto} del lote {$lote}");
 
-        $cargo->delete();
+        $cargo->update(['activo' => false, 'estatus' => 'cancelado']);
 
         return response()->json(['message' => 'Cargo eliminado correctamente']);
+        });
     }
 }

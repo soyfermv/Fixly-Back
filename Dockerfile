@@ -1,5 +1,8 @@
 # Cambiamos a la imagen con Apache incluido
-FROM php:8.2-apache
+FROM php:8.2.35-apache
+
+# Mostramos la versión de PHP en los registros de construcción de Render.
+RUN php -v
  
 # Habilitamos mod_rewrite de Apache (necesario para las URLs amigables de Laravel)
 RUN a2enmod rewrite

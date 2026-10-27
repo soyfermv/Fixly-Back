@@ -13,17 +13,22 @@ class ResidenteController extends Controller
     {
         $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->where('id_rol', 2)
-            ->with('rol')
+            ->with(['rol', 'fraccionamiento', 'lotes' => fn ($q) => $q
+                ->where('lotes.id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('lotes.activo', true)->wherePivot('activo', true)
+                ->orderByDesc('lotes_usuarios.id')])
             ->get()
             ->map(function ($u) {
                 return [
                     'id' => $u->id,
+                    'activo' => $u->activo,
                     'nombre' => trim($u->nombre . ' ' . $u->apellido_paterno . ' ' . $u->apellido_materno),
                     'email' => $u->email,
                     'telefono' => $u->telefono,
                     'tipousuario' => $u->rol->nombre ?? 'Residente',
                     'fraccionamiento' => $u->fraccionamiento->nombre,
-                    'lote' => '-',
+                    'lote' => $u->lotes->map(fn ($lote) => trim('Mza '.$lote->manzana.' — Lote '.$lote->numero))
+                        ->unique()->implode(', ') ?: 'Sin lote asignado',
                     'foto_perfil' => $u->foto_perfil,
                 ];
             })
@@ -154,6 +159,7 @@ class ResidenteController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
+        $usuario->asegurarEliminable();
         if ($usuario->foto_perfil) {
             $cloudinary = new \App\Services\CloudinaryService();
             $cloudinary->eliminar($usuario->foto_perfil);

@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\LoteUsuario;
 use App\Models\Lote;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 class LoteUsuarioController extends Controller
 {
     public function index(Request $request)
     {
+        \Illuminate\Support\Facades\Gate::authorize('consultar-reportes');
         $data = LoteUsuario::whereHas('lote', function ($query) use ($request) {
                 $query->where('id_fraccionamiento', $request->user()->id_fraccionamiento);
             })
+            ->whereHas('usuario', fn ($q) => $q->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where('id_usuario', $request->user()->id))
             ->with(['lote', 'usuario', 'tipoResidente'])
             ->get();
 
@@ -33,15 +38,16 @@ class LoteUsuarioController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'id_lote' => 'required|exists:lotes,id',
-            'id_usuario' => 'required|exists:usuarios,id',
+            'id_lote' => ['required', Rule::exists('lotes', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)->where('activo', true)],
+            'id_usuario' => ['required', Rule::exists('usuarios', 'id')->where('id_fraccionamiento', $request->user()->id_fraccionamiento)->where('activo', true)],
             'id_tipo_residente' => 'required|exists:tipos_residente,id',
             'activo' => 'sometimes|boolean',
         ]);
 
+        return DB::transaction(function () use ($request) {
         $lote = Lote::where('id', $request->id_lote)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-            ->first();
+            ->lockForUpdate()->first();
 
         if (!$lote) {
             return response()->json(['message' => 'Lote no válido'], 404);
@@ -81,11 +87,15 @@ class LoteUsuarioController extends Controller
             'message' => 'Residente asignado correctamente',
             'data' => $loteUsuario->load(['lote', 'usuario', 'tipoResidente']),
         ], 201);
+        }, 3);
     }
 
     public function show(Request $request, $id)
     {
+        \Illuminate\Support\Facades\Gate::authorize('consultar-reportes');
         $loteUsuario = LoteUsuario::where('id', $id)
+            ->whereHas('usuario', fn ($q) => $q->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where('id_usuario', $request->user()->id))
             ->whereHas('lote', function ($query) use ($request) {
                 $query->where('id_fraccionamiento', $request->user()->id_fraccionamiento);
             })
@@ -101,11 +111,17 @@ class LoteUsuarioController extends Controller
 
     public function update(Request $request, $id)
     {
-        $loteUsuario = LoteUsuario::find($id);
+        return DB::transaction(function () use ($request, $id) {
+        $loteUsuario = LoteUsuario::whereHas('lote', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->whereHas('usuario', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->find($id);
 
         if (!$loteUsuario) {
             return response()->json(['message' => 'Registro no encontrado'], 404);
         }
+        Lote::whereKey($loteUsuario->id_lote)->lockForUpdate()->firstOrFail();
 
         $request->validate([
             'id_tipo_residente' => 'sometimes|exists:tipos_residente,id',
@@ -114,17 +130,32 @@ class LoteUsuarioController extends Controller
 
         $loteUsuario->id_tipo_residente = $request->id_tipo_residente ?? $loteUsuario->id_tipo_residente;
         $loteUsuario->activo = $request->activo ?? $loteUsuario->activo;
+        if ($loteUsuario->activo) {
+            LoteUsuario::where('id_lote', $loteUsuario->id_lote)
+                ->where('id_usuario', $loteUsuario->id_usuario)
+                ->where('activo', true)->where('id', '!=', $loteUsuario->id)
+                ->update(['activo' => false]);
+        }
+        if ((int) $loteUsuario->id_tipo_residente === 1 && $loteUsuario->activo) {
+            LoteUsuario::where('id_lote', $loteUsuario->id_lote)->where('id_tipo_residente', 1)
+                ->where('activo', true)->where('id', '!=', $loteUsuario->id)->update(['activo' => false]);
+        }
         $loteUsuario->save();
 
         return response()->json([
             'message' => 'Registro actualizado correctamente',
             'data' => $loteUsuario->load(['lote', 'usuario', 'tipoResidente']),
         ]);
+        }, 3);
     }
 
     public function destroy(Request $request, $id)
     {
-        $loteUsuario = LoteUsuario::find($id);
+        $loteUsuario = LoteUsuario::whereHas('lote', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->whereHas('usuario', fn ($query) => $query
+                ->where('id_fraccionamiento', $request->user()->id_fraccionamiento))
+            ->find($id);
 
         if (!$loteUsuario) {
             return response()->json(['message' => 'Registro no encontrado'], 404);

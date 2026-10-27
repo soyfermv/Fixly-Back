@@ -8,6 +8,22 @@ class ConceptoPago extends Model
 {
     protected $table = 'concepto_pago';
 
+    protected $appends = ['es_automatico_reporte'];
+
+    public function getEsAutomaticoReporteAttribute(): bool
+    {
+        $nombre = \Illuminate\Support\Str::lower(\Illuminate\Support\Str::ascii(trim($this->nombre ?? '')));
+        return in_array($nombre, ['comision por gestion de reporte', 'comision por reporte', 'comision por ayuda a domicilio', 'servicios a domicilio'], true)
+            || (array_key_exists('tiene_cargos_reporte', $this->attributes)
+                ? (bool) $this->attributes['tiene_cargos_reporte']
+                : $this->cargos()->where('origen', 'reporte')->exists());
+    }
+
+    public function asegurarManual(): void
+    {
+        abort_if($this->es_automatico_reporte, 409, 'Este concepto es automático. La comisión se genera al resolver el reporte y no admite cambios ni asignaciones manuales.');
+    }
+
     protected $fillable = [
         'nombre',
         'descripcion',
@@ -48,12 +64,20 @@ class ConceptoPago extends Model
     protected function casts(): array
     {
         return [
-            'monto_base'  => 'decimal:2',
-            'recargo'     => 'decimal:2',
-            'dia_cobro'   => 'integer',
-            'dias_gracia' => 'integer',
-            'activo'      => 'boolean',
+            'monto_base' => 'decimal:2', 'recargo' => 'decimal:2', 'dia_cobro' => 'integer',
+            'dias_gracia' => 'integer', 'activo' => 'boolean',
         ];
+    }
+
+    public static function paraComisionDomicilio(int $fraccionamientoId): self
+    {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($fraccionamientoId) {
+            Fraccionamiento::whereKey($fraccionamientoId)->lockForUpdate()->firstOrFail();
+            return self::firstOrCreate(['id_fraccionamiento' => $fraccionamientoId, 'nombre' => 'Comisión por ayuda a domicilio'], [
+                'descripcion' => 'Comisión aceptada al solicitar ayuda, adicional al costo del servicio.',
+                'monto_base' => 0, 'periodicidad' => 'unico', 'dias_gracia' => 15, 'recargo' => 0, 'activo' => true,
+            ]);
+        });
     }
 
     public function fraccionamiento()
@@ -73,6 +97,6 @@ class ConceptoPago extends Model
             'lote_concepto', 
             'id_concepto_pago', 
             'id_lote'
-        )->withPivot('activo');
+        )->withPivot('activo')->withTimestamps();
     }
 }

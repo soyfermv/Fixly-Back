@@ -12,9 +12,12 @@ use Illuminate\Support\Facades\Notification;
 
 class AvisoController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $avisos = \App\Models\Aviso::with('fraccionamiento')->get();
+        $avisos = Aviso::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where('id', '>', (int) $request->user()->avisos_eliminados_hasta))
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where(fn ($roles) => $roles->whereNull('id_rol')->orWhere('id_rol', 2)))
+            ->with('fraccionamiento')->get();
 
         return response()->json($avisos);
     }
@@ -71,6 +74,8 @@ class AvisoController extends Controller
     {
         $aviso = Aviso::where('id', $id)
             ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where('id', '>', (int) $request->user()->avisos_eliminados_hasta))
+            ->when((int) $request->user()->id_rol === 2, fn ($q) => $q->where(fn ($roles) => $roles->whereNull('id_rol')->orWhere('id_rol', 2)))
             ->with(['usuario', 'rol'])
             ->first();
 

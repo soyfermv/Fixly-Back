@@ -27,6 +27,7 @@ class UsuarioController extends Controller
             'email'            => 'required|email|unique:usuarios,email',
             'password'         => 'required|min:8',
             'id_rol'           => 'required|exists:roles,id',
+            'foto_perfil'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $usuario = new Usuario();
@@ -39,6 +40,9 @@ class UsuarioController extends Controller
         $usuario->id_fraccionamiento = $request->user()->id_fraccionamiento;
         $usuario->id_rol             = $request->id_rol;
         $usuario->activo             = true;
+        if ($request->hasFile('foto_perfil')) {
+            $usuario->foto_perfil = app(\App\Services\CloudinaryService::class)->subir($request->file('foto_perfil'), 'usuarios');
+        }
         $usuario->save();
 
         // 2. Registro de creación en bitácora
@@ -83,6 +87,7 @@ class UsuarioController extends Controller
             'password'         => 'sometimes',
             'id_rol'           => 'sometimes|exists:roles,id',
             'activo'           => 'sometimes|boolean',
+            'foto_perfil'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         $usuario->nombre           = $request->nombre           ?? $usuario->nombre;
@@ -95,6 +100,10 @@ class UsuarioController extends Controller
 
         if ($request->filled('password')) {
             $usuario->password = bcrypt($request->password);
+        }
+
+        if ($request->hasFile('foto_perfil')) {
+            $usuario->foto_perfil = app(\App\Services\CloudinaryService::class)->subir($request->file('foto_perfil'), 'usuarios');
         }
 
         $usuario->save();
@@ -123,6 +132,7 @@ class UsuarioController extends Controller
             return response()->json(['message' => 'No puedes eliminarte a ti mismo'], 403);
         }
 
+        $usuario->asegurarEliminable();
         // 4. Registro de eliminación en bitácora (antes del delete)
         Bitacora::registrar(3, "Se eliminó al usuario: {$usuario->nombre} {$usuario->apellido_paterno}");
 

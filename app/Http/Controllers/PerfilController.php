@@ -47,16 +47,13 @@ class PerfilController extends Controller
         }
 
         if ($request->hasFile('foto_perfil')) {
-            $cloudinary = new \App\Services\CloudinaryService();
-            if ($user->foto_perfil) {
-                $cloudinary->eliminar($user->foto_perfil);
-            }
-            $user->foto_perfil = $cloudinary->subir($request->file('foto_perfil'), 'residentes');
+            $cloudinary = app(\App\Services\CloudinaryService::class);
+            $user->foto_perfil = $cloudinary->subir($request->file('foto_perfil'), (int) $user->id_rol === 2 ? 'residentes' : 'usuarios');
         }
 
         $user->save();
 
-        Bitacora::registrar(2, "El residente actualizó su perfil");
+        Bitacora::registrar(2, "El usuario actualizó su perfil");
 
         return response()->json([
             'message' => 'Perfil actualizado correctamente',

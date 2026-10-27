@@ -84,6 +84,12 @@ class FraccionamientoController extends Controller
     {
         $request->validate([
             'plano' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
+        ], [
+            'plano.uploaded' => 'El servidor no pudo recibir el plano. Su límite de carga por archivo es '.ini_get('upload_max_filesize').'. Reduce el peso de la imagen y vuelve a intentarlo.',
+            'plano.max' => 'El plano pesa demasiado. El tamaño máximo permitido es de 5 MB.',
+            'plano.required' => 'Selecciona una imagen para el plano.',
+            'plano.image' => 'El archivo del plano debe ser una imagen válida.',
+            'plano.mimes' => 'Selecciona un plano en formato JPG, PNG o WEBP.',
         ]);
 
         $usuario = $request->user();

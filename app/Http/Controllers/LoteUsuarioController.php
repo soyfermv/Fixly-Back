@@ -130,6 +130,12 @@ class LoteUsuarioController extends Controller
 
         $loteUsuario->id_tipo_residente = $request->id_tipo_residente ?? $loteUsuario->id_tipo_residente;
         $loteUsuario->activo = $request->activo ?? $loteUsuario->activo;
+        if ($loteUsuario->activo) {
+            LoteUsuario::where('id_lote', $loteUsuario->id_lote)
+                ->where('id_usuario', $loteUsuario->id_usuario)
+                ->where('activo', true)->where('id', '!=', $loteUsuario->id)
+                ->update(['activo' => false]);
+        }
         if ((int) $loteUsuario->id_tipo_residente === 1 && $loteUsuario->activo) {
             LoteUsuario::where('id_lote', $loteUsuario->id_lote)->where('id_tipo_residente', 1)
                 ->where('activo', true)->where('id', '!=', $loteUsuario->id)->update(['activo' => false]);

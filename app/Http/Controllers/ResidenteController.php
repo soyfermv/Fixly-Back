@@ -13,7 +13,10 @@ class ResidenteController extends Controller
     {
         $residentes = Usuario::where('id_fraccionamiento', $request->user()->id_fraccionamiento)
             ->where('id_rol', 2)
-            ->with('rol')
+            ->with(['rol', 'fraccionamiento', 'lotes' => fn ($q) => $q
+                ->where('lotes.id_fraccionamiento', $request->user()->id_fraccionamiento)
+                ->where('lotes.activo', true)->wherePivot('activo', true)
+                ->orderByDesc('lotes_usuarios.id')])
             ->get()
             ->map(function ($u) {
                 return [
@@ -24,7 +27,8 @@ class ResidenteController extends Controller
                     'telefono' => $u->telefono,
                     'tipousuario' => $u->rol->nombre ?? 'Residente',
                     'fraccionamiento' => $u->fraccionamiento->nombre,
-                    'lote' => '-',
+                    'lote' => $u->lotes->map(fn ($lote) => trim('Mza '.$lote->manzana.' — Lote '.$lote->numero))
+                        ->unique()->implode(', ') ?: 'Sin lote asignado',
                     'foto_perfil' => $u->foto_perfil,
                 ];
             })

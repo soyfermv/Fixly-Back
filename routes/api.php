@@ -2,12 +2,6 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
-    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
-    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
-    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
-});
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PermisosController;
@@ -35,6 +29,7 @@ use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\PushSubscriptionController;
 use Firebase\JWT\JWT;
@@ -116,9 +111,9 @@ Route::prefix('auth')->group(function () {
 // Fraccionamiento
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/fraccionamiento', [FraccionamientoController::class, 'show']);
-    Route::put('/fraccionamiento', [FraccionamientoController::class, 'update'])->middleware('can:administrar');
-    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen'])->middleware('can:administrar');
-    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen'])->middleware('can:administrar');
+    Route::put('/fraccionamiento', [FraccionamientoController::class, 'update']);
+    Route::post('/fraccionamiento/imagen', [FraccionamientoController::class, 'subirImagen']);
+    Route::delete('/fraccionamiento/imagen', [FraccionamientoController::class, 'eliminarImagen']);
 });
 
 // Planes
@@ -139,65 +134,62 @@ Route::post('/suscripcion/webhook', [SuscripcionController::class, 'webhook']);
 
 // Estatus del lote
 Route::middleware('auth:sanctum')->group(function () {
-    Route::apiResource('estatus-lote', EstatusLoteController::class)
-        ->middlewareFor(['store', 'update', 'destroy'], 'can:administrar');
+    Route::apiResource('estatus-lote', EstatusLoteController::class);
 });
 
 // Acciones
 Route::prefix('acciones')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [AccionesController::class, 'index']);
-    Route::post('/', [AccionesController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [AccionesController::class, 'store']);
     Route::get('/{id}', [AccionesController::class, 'show']);
-    Route::put('/{id}', [AccionesController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [AccionesController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [AccionesController::class, 'update']);
+    Route::delete('/{id}', [AccionesController::class, 'destroy']);
 });
 
 // Lotes
 Route::prefix('lotes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [LoteController::class, 'index']);
-    Route::post('/', [LoteController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [LoteController::class, 'store']);
     Route::get('/{id}', [LoteController::class, 'show']);
-    Route::put('/{id}', [LoteController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [LoteController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [LoteController::class, 'update']);
+    Route::delete('/{id}', [LoteController::class, 'destroy']);
 });
 
 // Lotes-Usuarios
 Route::prefix('lotes-usuarios')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [LoteUsuarioController::class, 'index']);
-    Route::post('/', [LoteUsuarioController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [LoteUsuarioController::class, 'store']);
     Route::get('/{id}', [LoteUsuarioController::class, 'show']);
-    Route::put('/{id}', [LoteUsuarioController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [LoteUsuarioController::class, 'update']);
+    Route::delete('/{id}', [LoteUsuarioController::class, 'destroy']);
 });
 
 // Avisos
 Route::prefix('avisos')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [AvisoController::class, 'index']);
-    Route::post('/', [AvisoController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [AvisoController::class, 'store']);
     Route::get('/{id}', [AvisoController::class, 'show']);
-    Route::put('/{id}', [AvisoController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [AvisoController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [AvisoController::class, 'update']);
+    Route::delete('/{id}', [AvisoController::class, 'destroy']);
 });
 
 // Reportes
-Route::prefix('reportes')->middleware(['auth:sanctum', 'can:consultar-reportes'])->group(function () {
-    Route::get('/mis-domicilios', [ReporteController::class, 'misDomicilios']);
-    Route::delete('/{id}/mi-lista', [ReporteController::class, 'ocultar']);
+Route::prefix('reportes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [ReporteController::class, 'index']);
     Route::post('/', [ReporteController::class, 'store']);
     Route::get('/{id}', [ReporteController::class, 'show']);
     Route::get('/lote/{id_lote}', [ReporteController::class, 'reportesPorLote']);
-    Route::put('/{id}', [ReporteController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [ReporteController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [ReporteController::class, 'update']);
+    Route::delete('/{id}', [ReporteController::class, 'destroy']);
 });
 
 // Seguimiento de reportes
-Route::prefix('seguimiento-reporte')->middleware(['auth:sanctum', 'can:consultar-reportes'])->group(function () {
+Route::prefix('seguimiento-reporte')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [SeguimientoReporteController::class, 'index']);
-    Route::post('/', [SeguimientoReporteController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [SeguimientoReporteController::class, 'store']);
     Route::get('/{id}', [SeguimientoReporteController::class, 'show']);
-    Route::put('/{id}', [SeguimientoReporteController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [SeguimientoReporteController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [SeguimientoReporteController::class, 'update']);
+    Route::delete('/{id}', [SeguimientoReporteController::class, 'destroy']);
 });
 
 // Residentes
@@ -211,15 +203,14 @@ Route::prefix('residentes')->middleware(['auth:sanctum', 'can:administrar'])->gr
 });
 
 // Pagos (Conceptos)
-Route::prefix('conceptos-pago')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
-    Route::get('/listado', [ConceptoPagoController::class, 'listado'])->middleware('can:administrar');
+Route::prefix('conceptos-pago')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [ConceptoPagoController::class, 'index']);
-    Route::post('/', [ConceptoPagoController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [ConceptoPagoController::class, 'store']);
     Route::get('/{id}', [ConceptoPagoController::class, 'show']);
-    Route::put('/{id}', [ConceptoPagoController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [ConceptoPagoController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [ConceptoPagoController::class, 'update']);
+    Route::delete('/{id}', [ConceptoPagoController::class, 'destroy']);
     Route::get('/{id}/lotes-asignados', [ConceptoPagoController::class, 'getLotesAsignados']);
-    Route::post('/{id}/asignar-lotes', [ConceptoPagoController::class, 'asignarLotes'])->middleware('can:administrar');
+    Route::post('/{id}/asignar-lotes', [ConceptoPagoController::class, 'asignarLotes']);
 });
 
 // Cargos
@@ -248,20 +239,20 @@ Route::post('/pagos/stripe/webhook', [StripePagoController::class, 'webhook']);
 // Tipo de reporte
 Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [TipoReporteController::class, 'index']);
-    Route::post('/', [TipoReporteController::class, 'store'])->middleware('can:administrar');
+    Route::post('/', [TipoReporteController::class, 'store']);
     Route::get('/{id}', [TipoReporteController::class, 'show']);
-    Route::put('/{id}', [TipoReporteController::class, 'update'])->middleware('can:administrar');
-    Route::delete('/{id}', [TipoReporteController::class, 'destroy'])->middleware('can:administrar');
+    Route::put('/{id}', [TipoReporteController::class, 'update']);
+    Route::delete('/{id}', [TipoReporteController::class, 'destroy']);
 });
 
 // Dashboard
-Route::prefix('dashboard')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
+Route::prefix('dashboard')->middleware('auth:sanctum')->group(function () {
     Route::get('/{anio}', [DashboardController::class, 'dashboard']);
 });
 
 // Bitácora
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/bitacoras', [BitacoraController::class, 'index'])->middleware('can:administrar');
+    Route::get('/bitacoras', [BitacoraController::class, 'index']);
 });
 
 // Mapeo 
@@ -275,22 +266,27 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
     Route::post('/', [PerfilController::class, 'update']);
 });
 
+// Ruta para disparar cargos asignados en conceptos de pago
+Route::get('/disparar-cargos-test', function () {
+    \App\Jobs\GenerarCargosRecurrentes::dispatch();
+    return "Job disparado. Revisa la tabla de cargos en un momento.";
+});
+
 // Ruta notificacion para residente 
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
-    Route::delete('/', [NotificacionController::class, 'limpiarHistorial']);
     Route::get('/',                  [NotificacionController::class, 'index']);
     Route::patch('{id}/leer',        [NotificacionController::class, 'marcarLeida']);
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
 
 // Subir imagen del plano del fraccionamiento
-Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware(['auth:sanctum', 'can:administrar']);
+Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware('auth:sanctum');
 
 // Alerta de boton de panico
 Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
-    Route::get('/',                  [AlertaPanicoController::class, 'index'])->middleware('can:atender-alertas');
-    Route::post('/',                 [AlertaPanicoController::class, 'store'])->middleware('can:enviar-alertas');
-    Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender'])->middleware('can:atender-alertas');
+    Route::get('/',                  [AlertaPanicoController::class, 'index']);
+    Route::post('/',                 [AlertaPanicoController::class, 'store']);
+    Route::patch('{id}/atender',     [AlertaPanicoController::class, 'atender']);
 });
 
 // Web Push Notifications
@@ -306,10 +302,71 @@ Route::get('/vapid-public-key', function () {
     ]);
 });
 
-// Conexión de la cuenta Stripe del fraccionamiento, sin exponer claves secretas.
-Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
-    Route::get('/', [\App\Http\Controllers\StripeConnectController::class, 'show']);
-    Route::post('/onboarding', [\App\Http\Controllers\StripeConnectController::class, 'onboarding'])->middleware('throttle:10,1');
-    Route::post('/reconciliar', [\App\Http\Controllers\StripeConnectController::class, 'reconciliar'])->middleware('throttle:20,1');
+// Ruta temporal (migraciones y seeders fresh)
+Route::get('/run-migrations-xyz', function () {
+    try {
+        // Reconstruye todas las tablas desde cero y ejecuta los seeders
+        Artisan::call('migrate:fresh', [
+            '--seed' => true,
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        // Enlace simbólico para almacenamiento
+        Artisan::call('storage:link');
+        $outputStorage = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Base de datos migrada y sembrada correctamente',
+            'detalles' => [
+                'migrate_fresh_with_seed' => $outputMigrate,
+                'storage_link' => $outputStorage,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500);
+    }
 });
-Route::post('/stripe-connect/webhook', [\App\Http\Controllers\StripeConnectController::class, 'webhook']);
+
+// Ruta temporal (migraciones)
+Route::get('/run-only-migrations-xyz', function () {
+    try {
+        Artisan::call('migrate', [
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Migraciones ejecutadas correctamente',
+            'detalles' => [
+                'migrate' => $outputMigrate,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+        ], 500);
+    }
+});
+
+Route::get('/metabase-token', function () {
+    $secretKey = env('METABASE_SECRET_KEY');
+
+    $payload = [
+        "resource" => ["dashboard" => 67],
+        "params" => (object)[],
+        "exp" => time() + (10 * 60) // Expira en 10 minutos
+    ];
+
+    $token = JWT::encode($payload, $secretKey, 'HS256');
+
+    return response()->json(['token' => $token]);
+});

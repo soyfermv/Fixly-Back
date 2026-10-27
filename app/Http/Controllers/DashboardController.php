@@ -95,8 +95,8 @@ class DashboardController extends Controller
                 'estadoReportes' => $estadoReportes,
                 'resumen' => [
                     'total_cargos'   => (int) $totalCargos,
-                    'total_ingresos'=> (int) $totalPagos,
-                    'total_adeudos' => (int) max($adeudoTotal, 0),
+                    'total_ingresos' => (int) $totalPagos,
+                    'total_adeudos'  => (int) max($adeudoTotal, 0),
                 ]
             ]);
 
@@ -120,7 +120,8 @@ class DashboardController extends Controller
 
         return $meses[$mes] ?? '';
     }
-     //obtener token de mapbox para el cliente
+
+    // Obtener token de mapbox para el cliente
     public function getClientConfig()
     {
         return response()->json([

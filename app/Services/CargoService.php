@@ -45,7 +45,7 @@ class CargoService
                 return;
             }
 
-            // Creación del Cargo
+            // Creación del Cargo (El recargo inicial es 0.00 hasta que el cargo venza)
             $cargo = new Cargo();
             $cargo->id_lote            = $lote->id;
             $cargo->id_usuario         = $propietarioPivot->id_usuario;
@@ -54,13 +54,14 @@ class CargoService
             $cargo->origen             = 'periodico';
             $cargo->monto              = $concepto->monto_base;
             $cargo->pago_total         = $concepto->monto_base;
-            $cargo->monto_recargo      = $concepto->recargo ?? 0;
+            $cargo->monto_recargo      = 0.00;
             $cargo->fecha_emision      = now();
             $cargo->fecha_vencimiento = $vencimiento;
-            $cargo->periodo_cobro = $concepto->periodicidad === 'unico' ? null : $periodo;
+            $cargo->periodo_cobro      = $concepto->periodicidad === 'unico' ? null : $periodo;
             $cargo->sincronizarEstatusPorVencimiento();
             $cargo->activo             = true;
             $cargo->save();
+            
             \App\Models\Notificacion::crearDePago($cargo->id_usuario, $concepto->nombre, (float) $cargo->monto);
 
             Bitacora::registrar(1, "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}", $lote->id_fraccionamiento);
@@ -72,7 +73,6 @@ class CargoService
             return $cargo;
         }, 3);
     }
-    // En app/Services/CargoService.php
 
     public function calcularAdeudo(Lote $lote, ?int $usuarioId = null): array
     {
@@ -80,7 +80,10 @@ class CargoService
             ->where('activo', true)->whereIn('estatus', ['pendiente', 'vencido', 'pagado'])
             ->when($usuarioId !== null, fn ($query) => $query->where('id_usuario', $usuarioId))
             ->with('pagos')->get();
-        $cobrado = 0; $pagado = 0;
+
+        $cobrado = 0; 
+        $pagado = 0;
+
         foreach ($cargos as $cargo) {
             $cobrado += (int) round((float) $cargo->total_a_pagar * 100);
             foreach ($cargo->pagos as $pago) {
@@ -90,8 +93,14 @@ class CargoService
                 }
             }
         }
+
         $saldo = max(0, $cobrado - $pagado);
-        return ['total_cargos' => $cobrado / 100, 'total_pagos' => $pagado / 100,
-            'saldo_pendiente' => $saldo / 100, 'tiene_adeudo' => $saldo > 0];
+
+        return [
+            'total_cargos'    => $cobrado / 100,
+            'total_pagos'     => $pagado / 100,
+            'saldo_pendiente' => $saldo / 100,
+            'tiene_adeudo'    => $saldo > 0
+        ];
     }
 }

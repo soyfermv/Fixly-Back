@@ -76,7 +76,8 @@ class CargoService
 
                 \App\Models\Notificacion::crearDePago($cargo->id_usuario, $concepto->nombre, (float) $cargo->monto);
 
-                Bitacora::registrar(1, "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}", $lote->id_fraccionamiento);
+                // Bitácora sin sesión HTTP ($idUsuario = null)
+                Bitacora::registrar(1, "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}", $lote->id_fraccionamiento, null);
 
                 // Lógica para ÚNICO: desactivar pivot tras la generación del cargo
                 if ($concepto->periodicidad === 'unico') {

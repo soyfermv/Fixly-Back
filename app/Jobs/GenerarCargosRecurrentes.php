@@ -20,8 +20,10 @@ class GenerarCargosRecurrentes implements ShouldQueue
         $ultimo = DB::table('billing_checkpoints')->where('clave', 'cargos_recurrentes')->value('procesado_hasta');
         $desde = $ultimo ? Carbon::parse($ultimo)->addDay() : today();
         if ($desde->gt(today())) return;
+
         // Trabajo acotado y recuperación de ejecuciones perdidas, incluso entre meses.
         $hasta = $desde->copy()->startOfMonth()->addMonths(12)->subDay()->min(today());
+
         Lote::where('activo', true)->with(['conceptos', 'propietario'])->chunkById(100, function ($lotes) use ($cargoService, $desde, $hasta) {
             foreach ($lotes as $lote) {
                 foreach ($lote->conceptos as $concepto) {
@@ -37,9 +39,12 @@ class GenerarCargosRecurrentes implements ShouldQueue
                 }
             }
         });
-        // Solo avanzar si todos los lotes fueron evaluados; un fallo se reintenta sin duplicar cargos.
-        DB::table('billing_checkpoints')->where('clave', 'cargos_recurrentes')->where('procesado_hasta', $ultimo)
-            ->update(['procesado_hasta' => $hasta->toDateString()]);
+
+        // Garantizar el registro o actualización atómica del checkpoint
+        DB::table('billing_checkpoints')->updateOrInsert(
+            ['clave' => 'cargos_recurrentes'],
+            ['procesado_hasta' => $hasta->toDateString(), 'updated_at' => now()]
+        );
     }
 
     private function tocaCobrarEsteMes($periodicidad, $mes, $diaActual = null, $diaCobro = null, $anio = null): bool

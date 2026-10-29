@@ -15,8 +15,11 @@ class MarcarCargosVencidos implements ShouldQueue
 
     public function handle(): void
     {
+        // Excluir cargos inactivos, lotes inactivos o conceptos inactivos
         Cargo::where('estatus', 'pendiente')
             ->where('activo', true)
+            ->whereHas('lote', fn ($q) => $q->where('activo', true))
+            ->whereHas('conceptoPago', fn ($q) => $q->where('activo', true))
             ->whereDate('fecha_vencimiento', '<', today())
             ->whereDoesntHave('reporte', fn ($query) => $query->where('categoria', 'domicilio'))
             ->select('id')
@@ -26,8 +29,11 @@ class MarcarCargosVencidos implements ShouldQueue
                         // Bloqueo pesimista para evitar colisiones con pagos simultáneos
                         $cargo = Cargo::whereKey($seleccionado->id)->lockForUpdate()->first();
 
-                        // Verificar estado vigente dentro de la transacción
-                        if (!$cargo || !$cargo->activo || $cargo->estatus !== 'pendiente') {
+                        // Verificar estado y actividad dentro de la transacción
+                        if (!$cargo || !$cargo->activo 
+                            || !$cargo->lote?->activo 
+                            || !$cargo->conceptoPago?->activo 
+                            || $cargo->estatus !== 'pendiente') {
                             return;
                         }
 

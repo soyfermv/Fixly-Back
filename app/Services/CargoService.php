@@ -19,11 +19,19 @@ class CargoService
             return DB::transaction(function () use ($lote, $concepto, $fechaCiclo) {
                 $concepto = ConceptoPago::whereKey($concepto->id)->lockForUpdate()->firstOrFail();
                 $lote = Lote::whereKey($lote->id)->lockForUpdate()->firstOrFail();
+
+                // 1. Validar que Lote y Concepto estén activos
                 if (!$lote->activo || !$concepto->activo) return null;
                 if ($concepto->es_automatico_reporte) return null;
-                if ($fechaCiclo && !$lote->conceptos()->whereKey($concepto->id)->exists()) return null;
+
+                // 2. Validar pertenencia al mismo fraccionamiento
                 abort_unless((int) $lote->id_fraccionamiento === (int) $concepto->id_fraccionamiento, 422, 'El concepto no pertenece al fraccionamiento del lote.');
 
+                // 3. Validar que la asignación pivot entre Lote y Concepto esté activa
+                $pivot = $lote->conceptos()->whereKey($concepto->id)->first()?->pivot;
+                if (!$pivot || (isset($pivot->activo) && !$pivot->activo)) return null;
+
+                // 4. Validar que el lote tenga un propietario residente activo en el mismo fraccionamiento
                 $propietarioPivot = $lote->propietario()->whereHas('usuario', fn ($q) => $q
                     ->where('activo', true)->where('id_rol', 2)->where('id_fraccionamiento', $lote->id_fraccionamiento))->first();
 
@@ -70,7 +78,7 @@ class CargoService
 
                 Bitacora::registrar(1, "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}", $lote->id_fraccionamiento);
 
-                // Lógica para ÚNICO
+                // Lógica para ÚNICO: desactivar pivot tras la generación del cargo
                 if ($concepto->periodicidad === 'unico') {
                     $lote->conceptos()->updateExistingPivot($concepto->id, ['activo' => false]);
                 }

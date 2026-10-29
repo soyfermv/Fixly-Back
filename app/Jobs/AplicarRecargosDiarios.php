@@ -15,7 +15,11 @@ class AplicarRecargosDiarios implements ShouldQueue
 
     public function handle(): void
     {
-        Cargo::whereIn('estatus', ['pendiente', 'vencido'])->where('activo', true)
+        // Excluir cargos inactivos, lotes inactivos o conceptos dados de baja
+        Cargo::whereIn('estatus', ['pendiente', 'vencido'])
+            ->where('activo', true)
+            ->whereHas('lote', fn ($q) => $q->where('activo', true))
+            ->whereHas('conceptoPago', fn ($q) => $q->where('activo', true))
             ->whereDate('fecha_vencimiento', '<', today())
             ->whereDoesntHave('reporte', fn ($query) => $query->where('categoria', 'domicilio'))
             ->select('id')->chunkById(100, function ($cargos) {
@@ -23,7 +27,11 @@ class AplicarRecargosDiarios implements ShouldQueue
                     DB::transaction(function () use ($seleccionado) {
                         $cargo = Cargo::whereKey($seleccionado->id)->lockForUpdate()->first();
                         
-                        if (!$cargo || !$cargo->activo || !in_array($cargo->estatus, ['pendiente', 'vencido'], true)
+                        // Revalidar que el cargo, su lote y su concepto sigan activos en el bloqueo pesimista
+                        if (!$cargo || !$cargo->activo 
+                            || !$cargo->lote?->activo 
+                            || !$cargo->conceptoPago?->activo
+                            || !in_array($cargo->estatus, ['pendiente', 'vencido'], true)
                             || !$cargo->fecha_vencimiento || $cargo->fecha_vencimiento->gte(today())
                             || $cargo->reporte?->categoria === 'domicilio') return;
 

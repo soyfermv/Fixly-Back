@@ -83,18 +83,20 @@ class GenerarCargosRecurrentes implements ShouldQueue
             }
         });
 
-        // Registrar resumen de ejecución en Bitácora sin requerir sesión activa
+        // Registrar resumen de ejecución en Bitácora con id_fraccionamiento válido
+        $fraccGloval = DB::table('fraccionamientos')->value('id');
+
         Bitacora::registrar(
             1,
             "Proceso automático de cargos recurrentes completado. Creados: {$creados}, Omitidos: {$omitidos}, Fallidos: {$fallidos}",
-            null,
-            null
+            $fraccGloval,
+            0
         );
 
         // Actualizar checkpoint de manera atómica
         DB::table('billing_checkpoints')->updateOrInsert(
             ['clave' => 'cargos_recurrentes'],
-            ['procesado_hasta' => $hasta->toDateString(), 'updated_at' => now($tz)]
+            ['procesado_hasta' => $hasta->toDateString()]
         );
     }
 

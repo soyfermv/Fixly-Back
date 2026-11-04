@@ -69,8 +69,8 @@ class PagoController extends Controller
                 ], 422);
             }
 
-            $montoEsperado = (int) round((float) $cargo->total_a_pagar * 100);
-            $montoRecibido = (int) round((float) $request->monto * 100);
+            $montoEsperado = (float) $cargo->total_a_pagar;
+            $montoRecibido = (float) $request->monto;
 
             if ($montoRecibido < $montoEsperado) {
                 return response()->json([

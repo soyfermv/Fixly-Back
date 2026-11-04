@@ -2,12 +2,6 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
-    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
-    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
-    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
-});
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PermisosController;
@@ -35,8 +29,19 @@ use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
-use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\PushSubscriptionController;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Firebase\JWT\JWT;
+
+// ============================================================================
+// MI ACTIVIDAD (RESIDENTE)
+// ============================================================================
+Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
+    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
+    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
+});
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -125,7 +130,7 @@ Route::get('/planes', function() {
     return response()->json(Plan::where('activo', true)->with('features.feature')->get());
 });
 
-// Facturación de Fixly a los administradores, independiente de los pagos de residentes.
+// Facturación de Fixly a los administradores
 Route::prefix('suscripcion')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [SuscripcionController::class, 'show']);
     Route::post('/mejora/cotizar', [SuscripcionController::class, 'cotizarMejora'])->middleware('throttle:10,1');
@@ -239,7 +244,7 @@ Route::prefix('pagos')->middleware(['auth:sanctum', 'can:consultar-finanzas'])->
     Route::delete('/{id}', [PagoController::class, 'destroy'])->middleware('can:administrar');
 });
 
-// Pagos con tarjeta para residentes. La confirmación llega por webhook de Stripe.
+// Pagos con tarjeta para residentes
 Route::post('/pagos/stripe/intent', [StripePagoController::class, 'createIntent'])
     ->middleware('auth:sanctum');
 Route::post('/pagos/stripe/webhook', [StripePagoController::class, 'webhook']);
@@ -274,7 +279,7 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
     Route::post('/', [PerfilController::class, 'update']);
 });
 
-// Ruta notificacion para residente 
+// Notificaciones
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::delete('/', [NotificacionController::class, 'limpiarHistorial']);
     Route::get('/',                  [NotificacionController::class, 'index']);
@@ -282,10 +287,10 @@ Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
 
-// Subir imagen del plano del fraccionamiento
+// Subir imagen del plano
 Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware(['auth:sanctum', 'can:administrar']);
 
-// Alerta de boton de panico
+// Alerta botón de pánico
 Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [AlertaPanicoController::class, 'index'])->middleware('can:atender-alertas');
     Route::post('/',                 [AlertaPanicoController::class, 'store'])->middleware('can:enviar-alertas');
@@ -298,17 +303,90 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
 });
 
-// Obtener clave pública VAPID para WebPush (PWA)
+// Obtener clave pública VAPID
 Route::get('/vapid-public-key', function () {
     return response()->json([
         'publicKey' => config('webpush.vapid.public_key')
     ]);
 });
 
-// Conexión de la cuenta Stripe del fraccionamiento, sin exponer claves secretas.
+// Stripe Connect
 Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [\App\Http\Controllers\StripeConnectController::class, 'show']);
     Route::post('/onboarding', [\App\Http\Controllers\StripeConnectController::class, 'onboarding'])->middleware('throttle:10,1');
     Route::post('/reconciliar', [\App\Http\Controllers\StripeConnectController::class, 'reconciliar'])->middleware('throttle:20,1');
 });
 Route::post('/stripe-connect/webhook', [\App\Http\Controllers\StripeConnectController::class, 'webhook']);
+
+// ============================================================================
+// RUTAS LOCALES / DESARROLLO Y METABASE
+// ============================================================================
+Route::get('/disparar-cargos-test', function () {
+    \App\Jobs\GenerarCargosRecurrentes::dispatch();
+    return "Job disparado. Revisa la tabla de cargos en un momento.";
+});
+
+Route::get('/metabase-token', function () {
+    $secretKey = env('METABASE_SECRET_KEY');
+
+    $payload = [
+        "resource" => ["dashboard" => 67],
+        "params" => (object)[],
+        "exp" => time() + (10 * 60)
+    ];
+
+    $token = JWT::encode($payload, $secretKey, 'HS256');
+
+    return response()->json(['token' => $token]);
+});
+
+Route::get('/run-migrations-xyz', function () {
+    try {
+        Artisan::call('migrate:fresh', [
+            '--seed' => true,
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        Artisan::call('storage:link');
+        $outputStorage = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Base de datos migrada y sembrada correctamente',
+            'detalles' => [
+                'migrate_fresh_with_seed' => $outputMigrate,
+                'storage_link' => $outputStorage,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500);
+    }
+});
+
+Route::get('/run-only-migrations-xyz', function () {
+    try {
+        Artisan::call('migrate', [
+            '--force' => true,
+        ]);
+        $outputMigrate = Artisan::output();
+
+        return response()->json([
+            'status' => 'éxito',
+            'mensaje' => 'Migraciones ejecutadas correctamente',
+            'detalles' => [
+                'migrate' => $outputMigrate,
+            ]
+        ]);
+    } catch (\Exception $e) {
+        return response()->json([
+            'status' => 'error',
+            'mensaje' => $e->getMessage(),
+            'trace' => $e->getTraceAsString()
+        ], 500);
+    }
+});

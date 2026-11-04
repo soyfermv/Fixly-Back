@@ -23,7 +23,8 @@ class Cargo extends Model
         'estatus',
         'activo',
         'origen',
-        'recargo_aplicado_hasta', 'periodo_cobro',
+        'recargo_aplicado_hasta',
+        'periodo_cobro',
         'stripe_payment_intent_id',
         'stripe_payment_status',
     ];
@@ -31,14 +32,14 @@ class Cargo extends Model
     protected function casts(): array
     {
         return [
-            'monto'             => 'decimal:2',
-            'pago_total'        => 'decimal:2',
-            'monto_recargo'     => 'decimal:2',
-            'fecha_emision'     => 'datetime',
-            'fecha_vencimiento' => 'date:Y-m-d',
-            'activo'            => 'boolean',
+            'monto'                  => 'decimal:2',
+            'pago_total'             => 'decimal:2',
+            'monto_recargo'          => 'decimal:2',
+            'fecha_emision'          => 'datetime',
+            'fecha_vencimiento'      => 'date:Y-m-d',
+            'activo'                 => 'boolean',
             'recargo_aplicado_hasta' => 'date',
-            'periodo_cobro' => 'date',
+            'periodo_cobro'          => 'date',
         ];
     }
 
@@ -141,7 +142,7 @@ class Cargo extends Model
     }
 
     /**
-     * Calcula automáticamente si el cargo ya venció para sumar el recargo.
+     * Regla única: Calcula el monto total exigible sumando el monto base y el recargo acumulado.
      */
     public function getTotalAPagarAttribute()
     {
@@ -149,16 +150,8 @@ class Cargo extends Model
             $pago = $this->pagos->first(fn ($pago) => $pago->activo && $pago->estatus === 'pagado');
             if ($pago) return $pago->monto;
         }
-        $hoy = Carbon::today();
-        $vencimiento = Carbon::parse($this->fecha_vencimiento);
 
-        // El día de vencimiento completo se puede pagar sin recargo; comienza al día siguiente.
-        if ($this->fecha_vencimiento && $hoy->greaterThan($vencimiento)
-            && !in_array($this->estatus, ['pagado', 'cancelado'], true)) {
-            return $this->monto + $this->monto_recargo;
-        }
-
-        return $this->monto;
+        return (float) $this->monto + (float) $this->monto_recargo;
     }
 
     /**

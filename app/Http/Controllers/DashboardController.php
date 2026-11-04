@@ -14,22 +14,22 @@ class DashboardController extends Controller
             // ─── CARGOS POR MES (incluye recargos) ─────────────────────
             $cargosPorMes = DB::table('cargos')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('MONTH(fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
+                ->selectRaw('EXTRACT(MONTH FROM fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
                 ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado')
-                ->groupBy('mes_num')
+                ->groupByRaw('EXTRACT(MONTH FROM fecha_emision)')
                 ->get()
                 ->keyBy('mes_num');
 
             // ─── PAGOS POR MES ────────────────────────────────────────
             $pagosPorMes = DB::table('pagos')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('MONTH(fecha_pago) as mes_num, SUM(monto) as total')
+                ->selectRaw('EXTRACT(MONTH FROM fecha_pago) as mes_num, SUM(monto) as total')
                 ->whereYear('fecha_pago', $anio)
                 ->where('activo', true)
                 ->where('estatus', 'pagado')
-                ->groupBy('mes_num')
+                ->groupByRaw('EXTRACT(MONTH FROM fecha_pago)')
                 ->get()
                 ->keyBy('mes_num');
 
@@ -49,9 +49,9 @@ class DashboardController extends Controller
             // ─── REPORTES POR MES ─────────────────────────────────────
             $reportesRaw = DB::table('reportes')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('MONTH(created_at) as mes_num, COUNT(*) as total')
+                ->selectRaw('EXTRACT(MONTH FROM created_at) as mes_num, COUNT(*) as total')
                 ->whereYear('created_at', $anio)
-                ->groupBy('mes_num')
+                ->groupByRaw('EXTRACT(MONTH FROM created_at)')
                 ->get()
                 ->keyBy('mes_num');
 
@@ -101,8 +101,8 @@ class DashboardController extends Controller
                 'estadoReportes' => $estadoReportes,
                 'resumen' => [
                     'total_cargos'   => (int) $totalCargos,
-                    'total_ingresos'=> (int) $totalPagos,
-                    'total_adeudos' => (int) max($adeudoTotal, 0),
+                    'total_ingresos' => (int) $totalPagos,
+                    'total_adeudos'  => (int) max($adeudoTotal, 0),
                 ]
             ]);
 
@@ -126,7 +126,8 @@ class DashboardController extends Controller
 
         return $meses[$mes] ?? '';
     }
-     //obtener token de mapbox para el cliente
+
+    // Obtener token de mapbox para el cliente
     public function getClientConfig()
     {
         return response()->json([

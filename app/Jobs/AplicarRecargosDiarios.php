@@ -15,31 +15,53 @@ class AplicarRecargosDiarios implements ShouldQueue
 
     public function handle(): void
     {
-        Cargo::whereIn('estatus', ['pendiente', 'vencido'])->where('activo', true)
+        // Excluir cargos inactivos, lotes inactivos o conceptos dados de baja
+        Cargo::whereIn('estatus', ['pendiente', 'vencido'])
+            ->where('activo', true)
+            ->whereHas('lote', fn ($q) => $q->where('activo', true))
+            ->whereHas('conceptoPago', fn ($q) => $q->where('activo', true))
             ->whereDate('fecha_vencimiento', '<', today())
             ->whereDoesntHave('reporte', fn ($query) => $query->where('categoria', 'domicilio'))
             ->select('id')->chunkById(100, function ($cargos) {
                 foreach ($cargos as $seleccionado) {
                     DB::transaction(function () use ($seleccionado) {
-                        // Mismo bloqueo que los pagos: no se puede modificar un cargo ya confirmado.
                         $cargo = Cargo::whereKey($seleccionado->id)->lockForUpdate()->first();
-                        if (!$cargo || !$cargo->activo || !in_array($cargo->estatus, ['pendiente', 'vencido'], true)
+                        
+                        // Revalidar que el cargo, su lote y su concepto sigan activos en el bloqueo pesimista
+                        if (!$cargo || !$cargo->activo 
+                            || !$cargo->lote?->activo 
+                            || !$cargo->conceptoPago?->activo
+                            || !in_array($cargo->estatus, ['pendiente', 'vencido'], true)
                             || !$cargo->fecha_vencimiento || $cargo->fecha_vencimiento->gte(today())
                             || $cargo->reporte?->categoria === 'domicilio') return;
-                        if ($cargo->recargo_aplicado_hasta?->gte(today())) return;
-                        $tarifa = (int) round((float) $cargo->conceptoPago?->recargo * 100);
-                        if ($tarifa <= 0) return;
-                        $recargo = (int) round((float) $cargo->monto_recargo * 100);
-                        if ($cargo->recargo_aplicado_hasta && $cargo->recargo_aplicado_hasta->gt($cargo->fecha_vencimiento->copy()->startOfDay())) {
-                            $dias = (int) $cargo->recargo_aplicado_hasta->copy()->startOfDay()->diffInDays(today());
-                        } else {
-                            $dias = (int) $cargo->fecha_vencimiento->copy()->startOfDay()->diffInDays(today());
-                            // El recargo base ya cubre el primer día vencido.
-                            if ($recargo > 0) $dias--;
+
+                        // Evitar aplicar dos veces el recargo de un mismo día
+                        if ($cargo->recargo_aplicado_hasta && $cargo->recargo_aplicado_hasta->gte(today())) return;
+
+                        // Diferenciar la tarifa diaria desde el concepto de pago
+                        $tarifaDiaria = (int) round((float) ($cargo->conceptoPago?->recargo ?? 0) * 100);
+                        if ($tarifaDiaria <= 0) return;
+
+                        // Determinar la fecha base (recargo_aplicado_hasta si existe, o fecha_vencimiento)
+                        $fechaVencimiento = $cargo->fecha_vencimiento->copy()->startOfDay();
+                        $desdeFecha = $cargo->recargo_aplicado_hasta
+                            ? $cargo->recargo_aplicado_hasta->copy()->startOfDay()->max($fechaVencimiento)
+                            : $fechaVencimiento;
+                        $recargoAcumulado = (int) round((float) $cargo->monto_recargo * 100);
+
+                        // Recuperar días pendientes sin duplicar recargos ya aplicados
+                        $diasPendientes = (int) $desdeFecha->diffInDays(today());
+                        if ($recargoAcumulado > 0 && (!$cargo->recargo_aplicado_hasta || $cargo->recargo_aplicado_hasta->lte($fechaVencimiento))) {
+                            $diasPendientes--;
                         }
-                        $recargo += max(0, $dias) * $tarifa;
-                        $cargo->monto_recargo = $recargo / 100;
-                        $cargo->pago_total = ((int) round((float) $cargo->monto * 100) + $recargo) / 100;
+                        if ($diasPendientes <= 0) return;
+
+                        $recargoAcumulado += ($diasPendientes * $tarifaDiaria);
+
+                        $montoBase = (int) round((float) $cargo->monto * 100);
+
+                        $cargo->monto_recargo = $recargoAcumulado / 100;
+                        $cargo->pago_total = ($montoBase + $recargoAcumulado) / 100;
                         $cargo->recargo_aplicado_hasta = today();
                         $cargo->estatus = 'vencido';
                         $cargo->save();

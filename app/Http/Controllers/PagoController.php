@@ -69,18 +69,18 @@ class PagoController extends Controller
                 ], 422);
             }
 
-            $montoEsperado = (int) round((float) $cargo->total_a_pagar * 100);
-            $montoRecibido = (int) round((float) $request->monto * 100);
+            $montoEsperado = (float) $cargo->total_a_pagar;
+            $montoRecibido = (float) $request->monto;
 
             if ($montoRecibido < $montoEsperado) {
                 return response()->json([
-                    'message' => 'Monto insuficiente. El total a pagar es $ '.number_format($montoEsperado / 100, 2)
+                    'message' => 'Monto insuficiente. El total a pagar es $ '.number_format($montoEsperado, 2)
                 ], 422);
             }
 
             if ($montoRecibido > $montoEsperado) {
                 return response()->json([
-                    'message' => 'El monto excede el total a pagar de $ '.number_format($montoEsperado / 100, 2)
+                    'message' => 'El monto excede el total a pagar de $ '.number_format($montoEsperado, 2)
                 ], 422);
             }
 
@@ -88,7 +88,7 @@ class PagoController extends Controller
             $pago->id_cargo            = $cargo->id;
             $pago->id_usuario          = $cargo->id_usuario;
             $pago->id_fraccionamiento  = $request->user()->id_fraccionamiento;
-            $pago->monto               = $montoRecibido / 100;
+            $pago->monto               = $montoRecibido;
             $pago->metodo_pago         = $request->metodo_pago;
             $pago->referencia          = $request->referencia;
             $pago->fecha_pago          = now();

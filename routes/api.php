@@ -2,12 +2,6 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
-    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
-    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
-    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
-});
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PermisosController;
@@ -35,8 +29,18 @@ use App\Http\Controllers\NotificacionController;
 use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
-use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\PushSubscriptionController;
+use Illuminate\Support\Facades\DB;
+use Firebase\JWT\JWT;
+
+// ============================================================================
+// MI ACTIVIDAD (RESIDENTE)
+// ============================================================================
+Route::prefix('mi-actividad')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [\App\Http\Controllers\ResidentItemController::class, 'index']);
+    Route::delete('/avisos', [\App\Http\Controllers\ResidentItemController::class, 'clearNotices']);
+    Route::patch('/{tipo}/{id}', [\App\Http\Controllers\ResidentItemController::class, 'update']);
+});
 
 // ============================================================================
 // MIDDLEWARE DE INTERCEPCIÓN GLOBAL PARA CLOUDINARY
@@ -125,7 +129,7 @@ Route::get('/planes', function() {
     return response()->json(Plan::where('activo', true)->with('features.feature')->get());
 });
 
-// Facturación de Fixly a los administradores, independiente de los pagos de residentes.
+// Facturación de Fixly a los administradores
 Route::prefix('suscripcion')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [SuscripcionController::class, 'show']);
     Route::post('/mejora/cotizar', [SuscripcionController::class, 'cotizarMejora'])->middleware('throttle:10,1');
@@ -239,7 +243,7 @@ Route::prefix('pagos')->middleware(['auth:sanctum', 'can:consultar-finanzas'])->
     Route::delete('/{id}', [PagoController::class, 'destroy'])->middleware('can:administrar');
 });
 
-// Pagos con tarjeta para residentes. La confirmación llega por webhook de Stripe.
+// Pagos con tarjeta para residentes
 Route::post('/pagos/stripe/intent', [StripePagoController::class, 'createIntent'])
     ->middleware('auth:sanctum');
 Route::post('/pagos/stripe/webhook', [StripePagoController::class, 'webhook']);
@@ -274,7 +278,7 @@ Route::prefix('perfil')->middleware('auth:sanctum')->group(function () {
     Route::post('/', [PerfilController::class, 'update']);
 });
 
-// Ruta notificacion para residente 
+// Notificaciones
 Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::delete('/', [NotificacionController::class, 'limpiarHistorial']);
     Route::get('/',                  [NotificacionController::class, 'index']);
@@ -282,10 +286,10 @@ Route::prefix('notificaciones')->middleware('auth:sanctum')->group(function () {
     Route::patch('leer-todas',       [NotificacionController::class, 'marcarTodasLeidas']);
 });
 
-// Subir imagen del plano del fraccionamiento
+// Subir imagen del plano
 Route::post('/fraccionamiento/plano', [FraccionamientoController::class, 'subirPlano'])->middleware(['auth:sanctum', 'can:administrar']);
 
-// Alerta de boton de panico
+// Alerta botón de pánico
 Route::prefix('alertas-panico')->middleware('auth:sanctum')->group(function () {
     Route::get('/',                  [AlertaPanicoController::class, 'index'])->middleware('can:atender-alertas');
     Route::post('/',                 [AlertaPanicoController::class, 'store'])->middleware('can:enviar-alertas');
@@ -298,14 +302,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe']);
 });
 
-// Obtener clave pública VAPID para WebPush (PWA)
+// Obtener clave pública VAPID
 Route::get('/vapid-public-key', function () {
     return response()->json([
         'publicKey' => config('webpush.vapid.public_key')
     ]);
 });
 
-// Conexión de la cuenta Stripe del fraccionamiento, sin exponer claves secretas.
+// Stripe Connect
 Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
     Route::get('/', [\App\Http\Controllers\StripeConnectController::class, 'show']);
     Route::post('/onboarding', [\App\Http\Controllers\StripeConnectController::class, 'onboarding'])->middleware('throttle:10,1');

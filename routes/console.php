@@ -12,19 +12,16 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // -- Cargos Recurrentes --
-// Se ejecuta cada día para validar el día de cobro configurado por concepto.
-Schedule::job(new GenerarCargosRecurrentes)->dailyAt('00:00');
-// Descomentar el de abajo y comentar el de arriba para probar cargos recurrentes cada minuto
-// Schedule::job(new GenerarCargosRecurrentes)->everyMinute();
+Schedule::job(new GenerarCargosRecurrentes)->dailyAt('00:00')->withoutOverlapping(10);
 
 // -- Automatización de Vencimientos y Recargos --
-// 1. Revisa y cambia el estatus a 'vencido' todos los días a la medianoche
-Schedule::job(new MarcarCargosVencidos)->daily();
+// 1. Revisa y cambia el estatus a 'vencido' a la medianoche
+Schedule::job(new MarcarCargosVencidos)->dailyAt('00:00')->withoutOverlapping(10);
 
-// 2. Aplica los recargos diarios acumulativos después de la medianoche
-Schedule::job(new AplicarRecargosDiarios)->dailyAt('00:01');
+// 2. Aplica los recargos diarios acumulativos después de marcar vencimientos
+Schedule::job(new AplicarRecargosDiarios)->dailyAt('00:01')->withoutOverlapping(10);
 
-// Multiple nodes are safe: row locks, unique occurrence tokens and durable leases.
+// -- Comandos de Recordatorios --
 Schedule::command('residentes:recordatorios')->everyMinute()->withoutOverlapping(2);
 Schedule::command('residentes:recordatorios-estado')->everyFiveMinutes()->withoutOverlapping(2);
 Schedule::command('residentes:recordatorios-limpiar')->dailyAt('03:00')->withoutOverlapping(10);

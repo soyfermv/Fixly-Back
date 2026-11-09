@@ -319,10 +319,15 @@ class BillingSystemTest extends TestCase
         Carbon::setTestNow('2026-10-30 00:00:00');
         $base = $this->crearEntidadesBase();
 
-        (new GenerarCargosRecurrentes())->handle(app(CargoService::class));
+        app(CargoService::class)->aplicarReglasYGenerarCargo(
+            $base['lote'],
+            $base['concepto'],
+            Carbon::parse('2026-10-01')
+        );
 
         $this->assertDatabaseHas('bitacora', [
-            'id_usuario' => 0,
+            'id_usuario' => $base['usuario']->id,
+            'id_fraccionamiento' => $base['fraccionamiento']->id,
         ]);
     }
 }

@@ -43,15 +43,19 @@ class AplicarRecargosDiarios implements ShouldQueue
                         if ($tarifaDiaria <= 0) return;
 
                         // Determinar la fecha base (recargo_aplicado_hasta si existe, o fecha_vencimiento)
-                        $desdeFecha = $cargo->recargo_aplicado_hasta 
-                            ? $cargo->recargo_aplicado_hasta->copy()->startOfDay() 
-                            : $cargo->fecha_vencimiento->copy()->startOfDay();
+                        $fechaVencimiento = $cargo->fecha_vencimiento->copy()->startOfDay();
+                        $desdeFecha = $cargo->recargo_aplicado_hasta
+                            ? $cargo->recargo_aplicado_hasta->copy()->startOfDay()->max($fechaVencimiento)
+                            : $fechaVencimiento;
+                        $recargoAcumulado = (int) round((float) $cargo->monto_recargo * 100);
 
                         // Recuperar días pendientes sin duplicar recargos ya aplicados
                         $diasPendientes = (int) $desdeFecha->diffInDays(today());
+                        if ($recargoAcumulado > 0 && (!$cargo->recargo_aplicado_hasta || $cargo->recargo_aplicado_hasta->lte($fechaVencimiento))) {
+                            $diasPendientes--;
+                        }
                         if ($diasPendientes <= 0) return;
 
-                        $recargoAcumulado = (int) round((float) $cargo->monto_recargo * 100);
                         $recargoAcumulado += ($diasPendientes * $tarifaDiaria);
 
                         $montoBase = (int) round((float) $cargo->monto * 100);

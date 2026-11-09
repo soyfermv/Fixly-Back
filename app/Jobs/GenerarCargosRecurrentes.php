@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\Lote;
-use App\Models\Bitacora;
 use App\Services\CargoService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -76,6 +75,7 @@ class GenerarCargosRecurrentes implements ShouldQueue
                                 Log::error("Error al generar cargo recurrente para Lote {$lote->id}, Concepto {$concepto->id}: {$e->getMessage()}", [
                                     'exception' => $e
                                 ]);
+                                throw $e;
                             }
                         }
                     }
@@ -83,24 +83,23 @@ class GenerarCargosRecurrentes implements ShouldQueue
             }
         });
 
-        // Registrar resumen de ejecución en Bitácora con id_fraccionamiento válido
-        $fraccGloval = DB::table('fraccionamientos')->value('id');
+        Log::info('Proceso automático de cargos recurrentes completado.', [
+            'creados' => $creados,
+            'omitidos' => $omitidos,
+            'fallidos' => $fallidos,
+        ]);
 
-        Bitacora::registrar(
-            1,
-            "Proceso automático de cargos recurrentes completado. Creados: {$creados}, Omitidos: {$omitidos}, Fallidos: {$fallidos}",
-            $fraccGloval,
-            0
-        );
+        $actualizado = DB::table('billing_checkpoints')
+            ->where('clave', 'cargos_recurrentes')
+            ->where('procesado_hasta', $ultimo)
+            ->update(['procesado_hasta' => $hasta->toDateString()]);
 
-        // Actualizar checkpoint de manera atómica
-        DB::table('billing_checkpoints')->updateOrInsert(
-            ['clave' => 'cargos_recurrentes'],
-            ['procesado_hasta' => $hasta->toDateString()]
-        );
+        if ($actualizado !== 1) {
+            throw new \RuntimeException('El checkpoint de cargos recurrentes cambió durante la ejecución.');
+        }
     }
 
-    private function tocaCobrarEsteMes($periodicidad, $mes, $diaReal, $diaCobroObjetivo, $anio): bool
+    private function tocaCobrarEsteMes($periodicidad, $mes, $diaReal, $diaCobroObjetivo, $anio = null): bool
     {
         $limite = Carbon::create($anio, $mes, 1)->daysInMonth;
         

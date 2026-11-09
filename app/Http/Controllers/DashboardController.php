@@ -10,26 +10,29 @@ class DashboardController extends Controller
     public function dashboard(Request $request, $anio)
     {
         try {
+            $cargoMonthExpression = $this->monthExpression('fecha_emision');
+            $pagoMonthExpression = $this->monthExpression('fecha_pago');
+            $reporteMonthExpression = $this->monthExpression('created_at');
 
             // ─── CARGOS POR MES (incluye recargos) ─────────────────────
             $cargosPorMes = DB::table('cargos')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('EXTRACT(MONTH FROM fecha_emision) as mes_num, SUM(monto + monto_recargo) as total')
+                ->selectRaw("{$cargoMonthExpression} as mes_num, SUM(monto + monto_recargo) as total")
                 ->whereYear('fecha_emision', $anio)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado')
-                ->groupByRaw('EXTRACT(MONTH FROM fecha_emision)')
+                ->groupByRaw($cargoMonthExpression)
                 ->get()
                 ->keyBy('mes_num');
 
             // ─── PAGOS POR MES ────────────────────────────────────────
             $pagosPorMes = DB::table('pagos')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('EXTRACT(MONTH FROM fecha_pago) as mes_num, SUM(monto) as total')
+                ->selectRaw("{$pagoMonthExpression} as mes_num, SUM(monto) as total")
                 ->whereYear('fecha_pago', $anio)
                 ->where('activo', true)
                 ->where('estatus', 'pagado')
-                ->groupByRaw('EXTRACT(MONTH FROM fecha_pago)')
+                ->groupByRaw($pagoMonthExpression)
                 ->get()
                 ->keyBy('mes_num');
 
@@ -49,9 +52,9 @@ class DashboardController extends Controller
             // ─── REPORTES POR MES ─────────────────────────────────────
             $reportesRaw = DB::table('reportes')
                 ->where('id_fraccionamiento', $request->user()->id_fraccionamiento)
-                ->selectRaw('EXTRACT(MONTH FROM created_at) as mes_num, COUNT(*) as total')
+                ->selectRaw("{$reporteMonthExpression} as mes_num, COUNT(*) as total")
                 ->whereYear('created_at', $anio)
-                ->groupByRaw('EXTRACT(MONTH FROM created_at)')
+                ->groupByRaw($reporteMonthExpression)
                 ->get()
                 ->keyBy('mes_num');
 
@@ -125,6 +128,13 @@ class DashboardController extends Controller
         ];
 
         return $meses[$mes] ?? '';
+    }
+
+    private function monthExpression(string $column): string
+    {
+        return DB::connection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', {$column}) AS INTEGER)"
+            : "EXTRACT(MONTH FROM {$column})";
     }
 
     // Obtener token de mapbox para el cliente

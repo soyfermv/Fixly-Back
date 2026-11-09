@@ -7,7 +7,6 @@ use App\Models\Lote;
 use App\Models\Bitacora;
 use App\Models\ConceptoPago;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -77,7 +76,12 @@ class CargoService
                 \App\Models\Notificacion::crearDePago($cargo->id_usuario, $concepto->nombre, (float) $cargo->monto);
 
                 // Bitácora sin sesión HTTP ($idUsuario = null)
-                Bitacora::registrar(1, "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}", $lote->id_fraccionamiento, null);
+                Bitacora::registrar(
+                    1,
+                    "Cobro automático: {$concepto->nombre} - Lote {$lote->numero}",
+                    $lote->id_fraccionamiento,
+                    $propietarioPivot->id_usuario
+                );
 
                 // Lógica para ÚNICO: desactivar pivot tras la generación del cargo
                 if ($concepto->periodicidad === 'unico') {
@@ -85,7 +89,7 @@ class CargoService
                 }
                 return $cargo;
             }, 3);
-        } catch (UniqueConstraintViolationException | QueryException $e) {
+        } catch (UniqueConstraintViolationException $e) {
             Log::info("Intento de cargo duplicado capturado por restricción única en BD para Lote {$lote->numero}");
             return null;
         }

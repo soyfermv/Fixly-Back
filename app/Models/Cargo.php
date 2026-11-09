@@ -151,7 +151,17 @@ class Cargo extends Model
             if ($pago) return $pago->monto;
         }
 
-        return (float) $this->monto + (float) $this->monto_recargo;
+        if (in_array($this->estatus, ['pagado', 'cancelado'], true)) {
+            return (float) $this->monto;
+        }
+
+        if ($this->fecha_vencimiento
+            && Carbon::today()->greaterThan($this->fecha_vencimiento)
+        ) {
+            return (float) $this->monto + (float) $this->monto_recargo;
+        }
+
+        return (float) $this->monto;
     }
 
     /**

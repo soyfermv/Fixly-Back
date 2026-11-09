@@ -30,7 +30,6 @@ use App\Http\Controllers\AlertaPanicoController;
 use App\Http\Controllers\StripePagoController;
 use App\Http\Controllers\SuscripcionController;
 use App\Http\Controllers\PushSubscriptionController;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Firebase\JWT\JWT;
 
@@ -317,76 +316,3 @@ Route::prefix('stripe-connect')->middleware(['auth:sanctum', 'can:administrar'])
     Route::post('/reconciliar', [\App\Http\Controllers\StripeConnectController::class, 'reconciliar'])->middleware('throttle:20,1');
 });
 Route::post('/stripe-connect/webhook', [\App\Http\Controllers\StripeConnectController::class, 'webhook']);
-
-// ============================================================================
-// RUTAS LOCALES / DESARROLLO Y METABASE
-// ============================================================================
-Route::get('/disparar-cargos-test', function () {
-    \App\Jobs\GenerarCargosRecurrentes::dispatch();
-    return "Job disparado. Revisa la tabla de cargos en un momento.";
-});
-
-Route::get('/metabase-token', function () {
-    $secretKey = env('METABASE_SECRET_KEY');
-
-    $payload = [
-        "resource" => ["dashboard" => 67],
-        "params" => (object)[],
-        "exp" => time() + (10 * 60)
-    ];
-
-    $token = JWT::encode($payload, $secretKey, 'HS256');
-
-    return response()->json(['token' => $token]);
-});
-
-Route::get('/run-migrations-xyz', function () {
-    try {
-        Artisan::call('migrate:fresh', [
-            '--seed' => true,
-            '--force' => true,
-        ]);
-        $outputMigrate = Artisan::output();
-
-        Artisan::call('storage:link');
-        $outputStorage = Artisan::output();
-
-        return response()->json([
-            'status' => 'éxito',
-            'mensaje' => 'Base de datos migrada y sembrada correctamente',
-            'detalles' => [
-                'migrate_fresh_with_seed' => $outputMigrate,
-                'storage_link' => $outputStorage,
-            ]
-        ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => 'error',
-            'mensaje' => $e->getMessage(),
-            'trace' => $e->getTraceAsString()
-        ], 500);
-    }
-});
-
-Route::get('/run-only-migrations-xyz', function () {
-    try {
-        Artisan::call('migrate', [
-            '--force' => true,
-        ]);
-        $outputMigrate = Artisan::output();
-
-        return response()->json([
-            'status' => 'éxito',
-            'mensaje' => 'Migraciones ejecutadas correctamente',
-            'detalles' => [
-                'migrate' => $outputMigrate,
-            ]
-        ]);
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => 'error',
-            'mensaje' => $e->getMessage(),
-            'trace' => $e->getTraceAsString()
-        ], 500);
-    }
-});

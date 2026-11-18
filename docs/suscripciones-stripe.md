@@ -74,6 +74,9 @@ la fecha de solicitud de Stripe (`canceled_at`), la fecha efectiva y el motivo; 
 reintentos se deduplican por suscripción y fecha de solicitud bajo el bloqueo del
 fraccionamiento. Si se reactiva y se vuelve a cancelar, se conserva cada solicitud.
 El registro es histórico: una reactivación no lo elimina ni significa que siga pendiente.
+Se reconocen tanto `cancel_at_period_end = true` (modo clásico) como una fecha
+`cancel_at` con `cancel_at_period_end = false` (portal en modo flexible). En ambos
+casos se guarda la solicitud y se desactiva la renovación en Fixly.
 
 El portal solicita un motivo. Se convierte a las categorías de Fixly y se conservan
 los detalles originales de Stripe en `detalle` como JSON; si no hay motivo, se usa

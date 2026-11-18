@@ -111,6 +111,7 @@ class SuscripcionTest extends TestCase
         $this->evento($remote['latest_invoice'], 'invoice.paid')->assertOk();
         $this->assertDatabaseCount('pagos_suscripcion', 1);
         $this->assertDatabaseCount('historial_suscripciones', 1);
+        $this->assertDatabaseCount('cancelaciones', 0);
         $this->assertTrue($this->fracc->fresh()->plan_expires_at->isFuture());
     }
 
@@ -280,10 +281,94 @@ class SuscripcionTest extends TestCase
     {
         $remote = $this->remota($this->intento());
         $remote['cancel_at_period_end'] = true;
+        $remote['canceled_at'] = now()->timestamp;
+        $remote['cancel_at'] = $remote['latest_invoice']['lines']['data'][0]['period']['end'];
+        $remote['cancellation_details'] = ['feedback' => 'too_expensive', 'comment' => 'El precio supera el presupuesto.', 'reason' => 'cancellation_requested'];
         $this->gateway()->shouldReceive('subscription')->andReturn($remote);
         $this->evento($remote)->assertOk();
+        $this->travel(1)->minutes();
+        $this->evento($remote)->assertOk();
+        $this->assertDatabaseCount('cancelaciones', 1);
+        $this->assertDatabaseHas('cancelaciones', [
+            'id_suscripcion' => \App\Models\Suscripcion::firstOrFail()->id,
+            'id_fraccionamiento' => $this->fracc->id,
+            'motivo_categoria' => 'precio',
+            'efectiva_al_vencer' => true,
+            'fecha_cancelacion' => \Carbon\Carbon::createFromTimestamp($remote['canceled_at'], config('app.timezone'))->toDateTimeString(),
+            'fecha_efectiva' => $this->fracc->fresh()->plan_expires_at->toDateString(),
+            'cancelado_por' => null,
+        ]);
+        $detalle = json_decode(\Illuminate\Support\Facades\DB::table('cancelaciones')->value('detalle'), true);
+        $this->assertSame($remote['cancellation_details'], $detalle['cancellation_details']);
         $this->getJson('/api/suscripcion')->assertOk()->assertJsonPath('suscripcion.renovacion_automatica', false)->assertJsonPath('plan.slug', 'pro');
         $this->postJson('/api/suscripcion/checkout', ['id_plan' => $this->pro->id])->assertStatus(409);
+    }
+
+    public function test_cancelacion_final_no_duplica_solicitud_y_vencimiento_aplica_gratis(): void
+    {
+        $actual = $this->remota($this->intento());
+        $actual['cancel_at_period_end'] = true;
+        $actual['canceled_at'] = now()->timestamp;
+        $actual['cancel_at'] = $actual['latest_invoice']['lines']['data'][0]['period']['end'];
+        $this->gateway()->shouldReceive('subscription')->andReturnUsing(function () use (&$actual) { return $actual; });
+        $this->evento($actual)->assertOk();
+        $this->travelTo($this->fracc->fresh()->plan_expires_at->addSecond());
+        $actual['status'] = 'canceled';
+        $actual['ended_at'] = $actual['cancel_at'];
+        $this->evento($actual, 'customer.subscription.deleted')->assertOk();
+        $this->assertDatabaseCount('cancelaciones', 1);
+        $this->getJson('/api/suscripcion')->assertOk()->assertJsonPath('plan.slug', 'gratis');
+    }
+
+    public function test_reactivar_y_volver_a_cancelar_conserva_ambas_solicitudes(): void
+    {
+        $actual = $this->remota($this->intento());
+        $actual['cancel_at_period_end'] = true;
+        $actual['canceled_at'] = now()->timestamp;
+        $this->gateway()->shouldReceive('subscription')->andReturnUsing(function () use (&$actual) { return $actual; });
+        $this->evento($actual)->assertOk();
+        $actual['cancel_at_period_end'] = false;
+        $actual['canceled_at'] = null;
+        $this->evento($actual)->assertOk();
+        $this->getJson('/api/suscripcion')->assertOk()->assertJsonPath('suscripcion.renovacion_automatica', true);
+        $this->travel(1)->minutes();
+        $actual['cancel_at_period_end'] = true;
+        $actual['canceled_at'] = now()->timestamp;
+        $this->evento($actual)->assertOk();
+        $this->evento($actual)->assertOk();
+        $this->assertDatabaseCount('cancelaciones', 2);
+    }
+
+    public function test_reconciliar_recupera_cancelacion_sin_webhook_y_no_duplica(): void
+    {
+        $intento = $this->intento();
+        $remote = $this->remota($intento);
+        $remote['cancel_at_period_end'] = true;
+        $remote['canceled_at'] = now()->timestamp;
+        $remote['cancellation_details'] = ['feedback' => 'switched_service'];
+        $mock = $this->gateway();
+        $mock->shouldReceive('session')->andReturn($this->sesionConfirmada($intento));
+        $mock->shouldReceive('subscription')->andReturn($remote);
+        $this->postJson('/api/suscripcion/reconciliar')->assertOk()->assertJsonPath('suscripcion.renovacion_automatica', false);
+        $this->evento($remote)->assertOk();
+        $this->assertDatabaseCount('cancelaciones', 1);
+        $this->assertDatabaseHas('cancelaciones', ['motivo_categoria' => 'cambio_plataforma']);
+    }
+
+    public function test_cancelacion_inmediata_sin_motivo_registra_fecha_real_y_no_duplica(): void
+    {
+        $remote = $this->remota($this->intento());
+        $remote['status'] = 'canceled';
+        $remote['canceled_at'] = now()->timestamp;
+        $remote['ended_at'] = now()->timestamp;
+        $this->gateway()->shouldReceive('subscription')->andReturn($remote);
+        $this->evento($remote, 'customer.subscription.deleted')->assertOk();
+        $this->evento($remote, 'customer.subscription.deleted')->assertOk();
+        $this->assertDatabaseCount('cancelaciones', 1);
+        $this->assertDatabaseHas('cancelaciones', [
+            'motivo_categoria' => 'otro', 'efectiva_al_vencer' => false,
+            'fecha_efectiva' => now()->toDateString(), 'cancelado_por' => null,
+        ]);
     }
 
     public function test_no_acepta_factura_de_otro_cliente_o_monto(): void

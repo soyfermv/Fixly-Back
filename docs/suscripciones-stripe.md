@@ -66,6 +66,23 @@ no se registran como cargos o pagos de residentes.
   Para bajar de plan, cancelar la renovación y esperar al fin del periodo. No se implementan
   descuentos ni reembolsos.
 
+## Registro de cancelaciones
+
+La sincronización de Stripe (webhook o reconciliación) guarda las solicitudes en
+`cancelaciones`, dentro de la misma transacción que actualiza la suscripción. Conserva
+la fecha de solicitud de Stripe (`canceled_at`), la fecha efectiva y el motivo; los
+reintentos se deduplican por suscripción y fecha de solicitud bajo el bloqueo del
+fraccionamiento. Si se reactiva y se vuelve a cancelar, se conserva cada solicitud.
+El registro es histórico: una reactivación no lo elimina ni significa que siga pendiente.
+
+El portal solicita un motivo. Se convierte a las categorías de Fixly y se conservan
+los detalles originales de Stripe en `detalle` como JSON; si no hay motivo, se usa
+`otro`. `cancelado_por` queda nulo porque Stripe no identifica al usuario de Fixly
+que realizó la acción. No se atribuye al usuario que consulta o reconcilia el estado.
+El acceso continúa hasta el fin del periodo pagado. No se requieren nuevas migraciones.
+Las cancelaciones anteriores se registran al volver a sincronizar su suscripción;
+no se ejecuta una recuperación masiva ni se reconstruyen solicitudes ya revertidas.
+
 ## Mejorar un plan de pago
 
 Aplicar la nueva migración de `mejoras_suscripcion` con `php artisan migrate`; no usar

@@ -12,6 +12,7 @@ use App\Services\StripeBillingGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SuscripcionTest extends TestCase
@@ -277,10 +278,16 @@ class SuscripcionTest extends TestCase
         $this->assertDatabaseCount('pagos_suscripcion', 1);
     }
 
-    public function test_cancelacion_conserva_periodo_pagado_y_desactiva_renovacion(): void
+    public static function modosCancelacion(): array
+    {
+        return ['clasico' => [true], 'flexible' => [false]];
+    }
+
+    #[DataProvider('modosCancelacion')]
+    public function test_cancelacion_conserva_periodo_pagado_y_desactiva_renovacion(bool $alFinal): void
     {
         $remote = $this->remota($this->intento());
-        $remote['cancel_at_period_end'] = true;
+        $remote['cancel_at_period_end'] = $alFinal;
         $remote['canceled_at'] = now()->timestamp;
         $remote['cancel_at'] = $remote['latest_invoice']['lines']['data'][0]['period']['end'];
         $remote['cancellation_details'] = ['feedback' => 'too_expensive', 'comment' => 'El precio supera el presupuesto.', 'reason' => 'cancellation_requested'];
@@ -304,10 +311,11 @@ class SuscripcionTest extends TestCase
         $this->postJson('/api/suscripcion/checkout', ['id_plan' => $this->pro->id])->assertStatus(409);
     }
 
-    public function test_cancelacion_final_no_duplica_solicitud_y_vencimiento_aplica_gratis(): void
+    #[DataProvider('modosCancelacion')]
+    public function test_cancelacion_final_no_duplica_solicitud_y_vencimiento_aplica_gratis(bool $alFinal): void
     {
         $actual = $this->remota($this->intento());
-        $actual['cancel_at_period_end'] = true;
+        $actual['cancel_at_period_end'] = $alFinal;
         $actual['canceled_at'] = now()->timestamp;
         $actual['cancel_at'] = $actual['latest_invoice']['lines']['data'][0]['period']['end'];
         $this->gateway()->shouldReceive('subscription')->andReturnUsing(function () use (&$actual) { return $actual; });
@@ -320,30 +328,36 @@ class SuscripcionTest extends TestCase
         $this->getJson('/api/suscripcion')->assertOk()->assertJsonPath('plan.slug', 'gratis');
     }
 
-    public function test_reactivar_y_volver_a_cancelar_conserva_ambas_solicitudes(): void
+    #[DataProvider('modosCancelacion')]
+    public function test_reactivar_y_volver_a_cancelar_conserva_ambas_solicitudes(bool $alFinal): void
     {
         $actual = $this->remota($this->intento());
-        $actual['cancel_at_period_end'] = true;
+        $actual['cancel_at_period_end'] = $alFinal;
+        $actual['cancel_at'] = $actual['latest_invoice']['lines']['data'][0]['period']['end'];
         $actual['canceled_at'] = now()->timestamp;
         $this->gateway()->shouldReceive('subscription')->andReturnUsing(function () use (&$actual) { return $actual; });
         $this->evento($actual)->assertOk();
         $actual['cancel_at_period_end'] = false;
+        $actual['cancel_at'] = null;
         $actual['canceled_at'] = null;
         $this->evento($actual)->assertOk();
         $this->getJson('/api/suscripcion')->assertOk()->assertJsonPath('suscripcion.renovacion_automatica', true);
         $this->travel(1)->minutes();
-        $actual['cancel_at_period_end'] = true;
+        $actual['cancel_at_period_end'] = $alFinal;
+        $actual['cancel_at'] = $actual['latest_invoice']['lines']['data'][0]['period']['end'];
         $actual['canceled_at'] = now()->timestamp;
         $this->evento($actual)->assertOk();
         $this->evento($actual)->assertOk();
         $this->assertDatabaseCount('cancelaciones', 2);
     }
 
-    public function test_reconciliar_recupera_cancelacion_sin_webhook_y_no_duplica(): void
+    #[DataProvider('modosCancelacion')]
+    public function test_reconciliar_recupera_cancelacion_sin_webhook_y_no_duplica(bool $alFinal): void
     {
         $intento = $this->intento();
         $remote = $this->remota($intento);
-        $remote['cancel_at_period_end'] = true;
+        $remote['cancel_at_period_end'] = $alFinal;
+        $remote['cancel_at'] = $remote['latest_invoice']['lines']['data'][0]['period']['end'];
         $remote['canceled_at'] = now()->timestamp;
         $remote['cancellation_details'] = ['feedback' => 'switched_service'];
         $mock = $this->gateway();

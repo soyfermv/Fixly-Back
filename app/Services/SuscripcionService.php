@@ -224,7 +224,7 @@ class SuscripcionService
             $status = $remote['status'];
             $this->registrarCancelacion($suscripcion, $remote);
             $suscripcion->stripe_status = $status;
-            $suscripcion->renovacion_automatica = !($remote['cancel_at_period_end'] ?? false)
+            $suscripcion->renovacion_automatica = !$this->cancelacionProgramada($remote)
                 && !in_array($status, ['canceled', 'incomplete_expired'], true);
             $suscripcion->estado = $status === 'canceled' ? 'cancelada'
                 : ($suscripcion->paid_until?->isFuture() ? 'activa' : 'vencida');
@@ -243,9 +243,15 @@ class SuscripcionService
         });
     }
 
+    private function cancelacionProgramada(array $remote): bool
+    {
+        // El portal en modo flexible usa cancel_at sin activar cancel_at_period_end.
+        return (bool) ($remote['cancel_at_period_end'] ?? false) || !empty($remote['cancel_at']);
+    }
+
     private function registrarCancelacion(Suscripcion $suscripcion, array $remote): void
     {
-        $alVencer = (bool) ($remote['cancel_at_period_end'] ?? false);
+        $alVencer = $this->cancelacionProgramada($remote);
         if (!$alVencer && $remote['status'] !== 'canceled') {
             return;
         }

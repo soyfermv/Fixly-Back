@@ -222,6 +222,7 @@ class SuscripcionService
             }
 
             $status = $remote['status'];
+            $this->registrarCancelacion($suscripcion, $remote);
             $suscripcion->stripe_status = $status;
             $suscripcion->renovacion_automatica = !($remote['cancel_at_period_end'] ?? false)
                 && !in_array($status, ['canceled', 'incomplete_expired'], true);
@@ -240,6 +241,57 @@ class SuscripcionService
                 $this->planes->clearCache($fracc);
             }
         });
+    }
+
+    private function registrarCancelacion(Suscripcion $suscripcion, array $remote): void
+    {
+        $alVencer = (bool) ($remote['cancel_at_period_end'] ?? false);
+        if (!$alVencer && $remote['status'] !== 'canceled') {
+            return;
+        }
+
+        // El bloqueo del fraccionamiento serializa webhooks y reconciliaciones.
+        $consulta = DB::table('cancelaciones')->where('id_suscripcion', $suscripcion->id);
+        $solicitada = !empty($remote['canceled_at'])
+            ? Carbon::createFromTimestamp($remote['canceled_at'], config('app.timezone'))
+            : null;
+        if ($solicitada) {
+            if ((clone $consulta)->where('fecha_cancelacion', $solicitada)->exists()) {
+                return;
+            }
+        } elseif (!$suscripcion->renovacion_automatica && (clone $consulta)->exists()) {
+            // Compatibilidad con respuestas antiguas que no incluyen canceled_at.
+            return;
+        }
+        $solicitada ??= now();
+        $fin = $alVencer
+            ? ($remote['cancel_at'] ?? $remote['items']['data'][0]['current_period_end'] ?? $suscripcion->paid_until?->timestamp)
+            : ($remote['ended_at'] ?? $remote['canceled_at'] ?? $solicitada->timestamp);
+        if (!$fin) {
+            throw new UnexpectedValueException('Stripe no indica la fecha efectiva de la cancelación.');
+        }
+        $detalles = $remote['cancellation_details'] ?? [];
+        $categoria = match ($detalles['feedback'] ?? null) {
+            'too_expensive' => 'precio',
+            'missing_features', 'too_complex', 'low_quality' => 'funcionalidades',
+            'customer_service' => 'soporte',
+            'unused' => 'proyecto_terminado',
+            'switched_service' => 'cambio_plataforma',
+            default => 'otro',
+        };
+        DB::table('cancelaciones')->insert([
+            'id_suscripcion' => $suscripcion->id,
+            'id_fraccionamiento' => $suscripcion->id_fraccionamiento,
+            'motivo_categoria' => $categoria,
+            'detalle' => json_encode(['origen' => 'stripe', 'cancellation_details' => $detalles], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'efectiva_al_vencer' => $alVencer,
+            'fecha_cancelacion' => $solicitada,
+            'fecha_efectiva' => Carbon::createFromTimestamp($fin, config('app.timezone'))->toDateString(),
+            // Stripe no identifica al usuario de Fixly que realizó la acción en su portal.
+            'cancelado_por' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function registrarFactura(Suscripcion $suscripcion, CheckoutSuscripcion $intento, array $factura, string $subscriptionId): void

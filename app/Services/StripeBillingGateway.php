@@ -97,10 +97,16 @@ class StripeBillingGateway
             'features' => [
                 'invoice_history' => ['enabled' => true],
                 'payment_method_update' => ['enabled' => true],
-                'subscription_cancel' => ['enabled' => true, 'mode' => 'at_period_end', 'proration_behavior' => 'none'],
+                'subscription_cancel' => [
+                    'enabled' => true, 'mode' => 'at_period_end', 'proration_behavior' => 'none',
+                    'cancellation_reason' => [
+                        'enabled' => true,
+                        'options' => ['too_expensive', 'missing_features', 'switched_service', 'unused', 'customer_service', 'other'],
+                    ],
+                ],
                 'subscription_update' => ['enabled' => false],
             ],
-        ], ['idempotency_key' => 'fixly-portal-config-v1']);
+        ], ['idempotency_key' => 'fixly-portal-config-v2']);
 
         return $client->billingPortal->sessions->create([
             'customer' => $customer, 'return_url' => $returnUrl, 'configuration' => $configuration->id,

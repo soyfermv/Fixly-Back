@@ -8,6 +8,9 @@ use Illuminate\Support\ServiceProvider;
 use App\Services\PlanService;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -18,6 +21,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $limiteExcedido = fn (Request $request, array $headers) => response()->json(
+            ['message' => 'Demasiadas solicitudes'], 429, array_merge($headers, ['Cache-Control' => 'no-store'])
+        );
+        RateLimiter::for('reparaciones-ip', fn (Request $request) => Limit::perMinute(120)
+            ->by('reparaciones-ip:'.$request->ip())->response($limiteExcedido));
+        RateLimiter::for('reparaciones-integracion', fn (Request $request) => Limit::perMinute(60)
+            ->by('reparaciones-integracion')->response($limiteExcedido));
+
         // Estos IDs corresponden a los roles usados en el registro y la interfaz.
         Gate::define('administrar', fn (Usuario $usuario) =>
             $usuario->activo && (int) $usuario->id_rol === 1

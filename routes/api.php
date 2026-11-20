@@ -33,6 +33,13 @@ use App\Http\Controllers\PushSubscriptionController;
 use Illuminate\Support\Facades\DB;
 use Firebase\JWT\JWT;
 
+// Listado global de campos limitados para el proyecto de reparaciones.
+Route::get('integraciones/v1/usuarios', [\App\Http\Controllers\UsuarioReparacionesController::class, 'index'])
+    ->middleware([
+        'throttle:reparaciones-ip',
+        \App\Http\Middleware\AuthenticateReparaciones::class,
+    ]);
+
 // ============================================================================
 // MI ACTIVIDAD (RESIDENTE)
 // ============================================================================

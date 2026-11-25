@@ -38,7 +38,6 @@ class DashboardController extends Controller
 
             // ─── FINANZAS (12 MESES COMPLETOS) ────────────────────────
             $finanzas = collect(range(1, 12))->map(function ($mes) use ($cargosPorMes, $pagosPorMes) {
-
                 $cargos = isset($cargosPorMes[$mes]) ? $cargosPorMes[$mes]->total : 0;
                 $pagos  = isset($pagosPorMes[$mes])  ? $pagosPorMes[$mes]->total  : 0;
 
@@ -112,6 +111,102 @@ class DashboardController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'message' => 'Error en dashboard',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    // ─── RANKINGS ANALÍTICOS (TOP CONCEPTOS, REPORTES Y MESES) ───────
+    public function rankings(Request $request)
+    {
+        try {
+            $idFracc = $request->user()->id_fraccionamiento;
+            $filtroConceptos = $request->query('filtro_conceptos', 'global'); // 'mes', 'anio', 'global'
+            $filtroReportes  = $request->query('filtro_reportes', 'global');  // 'mes', 'anio', 'global'
+            $anio = (int) $request->query('anio', now()->year);
+            $mes  = (int) $request->query('mes', now()->month);
+
+            // 1. TOP 3 CONCEPTOS QUE GENERAN MÁS INGRESOS
+            $queryConceptos = DB::table('pagos')
+                ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
+                ->join('concepto_pago', 'cargos.id_concepto_pago', '=', 'concepto_pago.id')
+                ->where('pagos.id_fraccionamiento', $idFracc)
+                ->where('pagos.activo', true)
+                ->where('pagos.estatus', 'pagado');
+
+            if ($filtroConceptos === 'anio') {
+                $queryConceptos->whereYear('pagos.fecha_pago', $anio);
+            } elseif ($filtroConceptos === 'mes') {
+                $queryConceptos->whereYear('pagos.fecha_pago', $anio)
+                               ->whereMonth('pagos.fecha_pago', $mes);
+            }
+
+            $topConceptos = $queryConceptos
+                ->select('concepto_pago.nombre as concepto', DB::raw('SUM(pagos.monto) as total'))
+                ->groupBy('concepto_pago.id', 'concepto_pago.nombre')
+                ->orderByDesc('total')
+                ->limit(3)
+                ->get()
+                ->map(function ($item) {
+                    return [
+                        'concepto' => $item->concepto,
+                        'total'    => (float) $item->total,
+                    ];
+                });
+
+            // 2. TOP TIPOS DE REPORTE CON MÁS INCIDENCIAS
+            $queryReportes = DB::table('reportes')
+                ->join('tipo_reporte', 'reportes.id_tipo_reporte', '=', 'tipo_reporte.id')
+                ->where('reportes.id_fraccionamiento', $idFracc);
+
+            if ($filtroReportes === 'anio') {
+                $queryReportes->whereYear('reportes.created_at', $anio);
+            } elseif ($filtroReportes === 'mes') {
+                $queryReportes->whereYear('reportes.created_at', $anio)
+                              ->whereMonth('reportes.created_at', $mes);
+            }
+
+            $topReportes = $queryReportes
+                ->select('tipo_reporte.nombre as tipo', DB::raw('COUNT(reportes.id) as total'))
+                ->groupBy('tipo_reporte.id', 'tipo_reporte.nombre')
+                ->orderByDesc('total')
+                ->limit(5)
+                ->get()
+                ->map(function ($item) {
+                    return [
+                        'tipo'  => $item->tipo,
+                        'total' => (int) $item->total,
+                    ];
+                });
+
+            // 3. MESES CON MÁS INGRESOS DEL AÑO SELECCIONADO
+            $pagoMonthExpression = $this->monthExpression('fecha_pago');
+
+            $mesesMasIngresos = DB::table('pagos')
+                ->where('id_fraccionamiento', $idFracc)
+                ->where('activo', true)
+                ->where('estatus', 'pagado')
+                ->whereYear('fecha_pago', $anio)
+                ->selectRaw("{$pagoMonthExpression} as mes_num, SUM(monto) as total")
+                ->groupByRaw($pagoMonthExpression)
+                ->orderByDesc('total')
+                ->get()
+                ->map(function ($item) {
+                    return [
+                        'mes'   => $this->mesNombre((int) $item->mes_num),
+                        'total' => (float) $item->total,
+                    ];
+                });
+
+            return response()->json([
+                'topConceptos'     => $topConceptos,
+                'topReportes'      => $topReportes,
+                'mesesMasIngresos' => $mesesMasIngresos,
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Error al obtener rankings del dashboard',
                 'error' => $e->getMessage()
             ], 500);
         }

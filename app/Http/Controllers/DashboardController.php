@@ -212,6 +212,128 @@ class DashboardController extends Controller
         }
     }
 
+    // ─── MÉTRICAS AVANZADAS (FILA 3: RESOLUCIÓN, COMPOSICIÓN Y MOROSIDAD) ───
+    public function metricasAvanzadas(Request $request)
+    {
+        try {
+            $idFracc = $request->user()->id_fraccionamiento;
+            $anio = (int) $request->query('anio', now()->year);
+            $driver = DB::connection()->getDriverName();
+
+            // 1. TIEMPO PROMEDIO DE RESOLUCIÓN DE REPORTES (EN HORAS) POR TIPO
+            $diffHoursExpr = $driver === 'sqlite'
+                ? "(julianday(reportes.updated_at) - julianday(reportes.created_at)) * 24"
+                : "EXTRACT(EPOCH FROM (reportes.updated_at - reportes.created_at)) / 3600";
+
+            $tiempoResolucion = DB::table('reportes')
+                ->join('tipo_reporte', 'reportes.id_tipo_reporte', '=', 'tipo_reporte.id')
+                ->where('reportes.id_fraccionamiento', $idFracc)
+                ->whereIn('reportes.estatus', ['resuelto', 'cerrado'])
+                ->whereYear('reportes.created_at', $anio)
+                ->select(
+                    'tipo_reporte.nombre as tipo',
+                    DB::raw("ROUND(AVG({$diffHoursExpr}), 1) as horas_promedio")
+                )
+                ->groupBy('tipo_reporte.id', 'tipo_reporte.nombre')
+                ->orderByDesc('horas_promedio')
+                ->limit(5)
+                ->get()
+                ->map(fn ($item) => [
+                    'tipo'  => $item->tipo,
+                    'horas' => max(0.1, (float) $item->horas_promedio),
+                ]);
+
+            // 2. INGRESOS: CARGOS NORMALES (BASE) VS. RECARGOS POR MES
+            $pagoMonthExpr = $this->monthExpression('pagos.fecha_pago');
+
+            $ingresosDesgloseRaw = DB::table('pagos')
+                ->join('cargos', 'pagos.id_cargo', '=', 'cargos.id')
+                ->where('pagos.id_fraccionamiento', $idFracc)
+                ->where('pagos.activo', true)
+                ->where('pagos.estatus', 'pagado')
+                ->whereYear('pagos.fecha_pago', $anio)
+                ->selectRaw("
+                    {$pagoMonthExpr} as mes_num,
+                    SUM(LEAST(pagos.monto, cargos.monto)) as normal,
+                    SUM(GREATEST(0, pagos.monto - cargos.monto)) as recargos
+                ")
+                ->groupByRaw($pagoMonthExpr)
+                ->get()
+                ->keyBy('mes_num');
+
+            $composicionIngresos = collect(range(1, 12))->map(function ($mes) use ($ingresosDesgloseRaw) {
+                $row = $ingresosDesgloseRaw[$mes] ?? null;
+                return [
+                    'mes'      => $this->mesNombre($mes),
+                    'normal'   => $row ? (float) $row->normal : 0,
+                    'recargos' => $row ? (float) $row->recargos : 0,
+                ];
+            });
+
+            // 3. ANTIGÜEDAD DE ADEUDOS (CARTERA VENCIDA POR DÍAS DE ATRASO Y LOTES)
+            $cargosVencidos = DB::table('cargos')
+                ->join('lotes', 'cargos.id_lote', '=', 'lotes.id')
+                ->where('cargos.id_fraccionamiento', $idFracc)
+                ->where('cargos.activo', true)
+                ->whereIn('cargos.estatus', ['vencido', 'pendiente'])
+                ->whereDate('cargos.fecha_vencimiento', '<', now()->toDateString())
+                ->select(
+                    'cargos.fecha_vencimiento',
+                    'lotes.numero as lote_numero',
+                    DB::raw('(cargos.monto + cargos.monto_recargo) as total_adeudo')
+                )
+                ->get();
+
+            $buckets = [
+                '1-30 d'  => ['monto' => 0, 'lotes' => [], 'nivel' => 'Atraso reciente'],
+                '31-60 d' => ['monto' => 0, 'lotes' => [], 'nivel' => 'Atraso moderado'],
+                '61-90 d' => ['monto' => 0, 'lotes' => [], 'nivel' => 'Atraso alto'],
+                '+90 d'   => ['monto' => 0, 'lotes' => [], 'nivel' => 'Atraso crítico'],
+            ];
+
+            $hoy = now()->startOfDay();
+            foreach ($cargosVencidos as $c) {
+                $dias = (int) \Carbon\Carbon::parse($c->fecha_vencimiento)->startOfDay()->diffInDays($hoy);
+                $monto = (float) $c->total_adeudo;
+                $lote = $c->lote_numero;
+
+                if ($dias <= 30) {
+                    $key = '1-30 d';
+                } elseif ($dias <= 60) {
+                    $key = '31-60 d';
+                } elseif ($dias <= 90) {
+                    $key = '61-90 d';
+                } else {
+                    $key = '+90 d';
+                }
+
+                $buckets[$key]['monto'] += $monto;
+                if ($lote && !in_array($lote, $buckets[$key]['lotes'], true)) {
+                    $buckets[$key]['lotes'][] = $lote;
+                }
+            }
+
+            $antiguedadAdeudos = collect($buckets)->map(fn ($data, $rango) => [
+                'rango' => $rango,
+                'nivel' => $data['nivel'],
+                'monto' => round($data['monto'], 2),
+                'lotes' => $data['lotes'],
+            ])->values();
+
+            return response()->json([
+                'tiempoResolucion'    => $tiempoResolucion,
+                'composicionIngresos' => $composicionIngresos->values(),
+                'antiguedadAdeudos'   => $antiguedadAdeudos,
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Error al calcular métricas avanzadas',
+                'error'   => $e->getMessage()
+            ], 500);
+        }
+    }
+
     // ─── HELPER MESES ────────────────────────────────────────────────
     private function mesNombre($mes)
     {

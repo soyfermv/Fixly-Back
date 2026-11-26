@@ -266,7 +266,9 @@ Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
 
 // Dashboard
 Route::prefix('dashboard')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
-    Route::get('/{anio}', [DashboardController::class, 'dashboard']);
+    Route::get('/', [DashboardController::class, 'dashboard']);
+    Route::get('/rankings', [DashboardController::class, 'rankings']);
+    Route::get('/metricas-avanzadas', [DashboardController::class, 'metricasAvanzadas']);
 });
 
 // Bitácora

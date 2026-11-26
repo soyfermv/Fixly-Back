@@ -33,6 +33,10 @@ use App\Http\Controllers\PushSubscriptionController;
 use Illuminate\Support\Facades\DB;
 use Firebase\JWT\JWT;
 
+// Consulta externa de profesionales para el apartado administrativo de reportes.
+Route::get('/profesionales', [\App\Http\Controllers\ProfesionalController::class, 'index'])
+    ->middleware(['auth:sanctum', 'can:administrar', 'throttle:30,1']);
+
 // Listado global de campos limitados para el proyecto de reparaciones.
 Route::get('integraciones/v1/usuarios', [\App\Http\Controllers\UsuarioReparacionesController::class, 'index'])
     ->middleware([
@@ -266,7 +270,9 @@ Route::prefix('tipo-reporte')->middleware('auth:sanctum')->group(function () {
 
 // Dashboard
 Route::prefix('dashboard')->middleware(['auth:sanctum', 'can:administrar'])->group(function () {
-    Route::get('/{anio}', [DashboardController::class, 'dashboard']);
+    Route::get('/', [DashboardController::class, 'dashboard']);
+    Route::get('/rankings', [DashboardController::class, 'rankings']);
+    Route::get('/metricas-avanzadas', [DashboardController::class, 'metricasAvanzadas']);
 });
 
 // Bitácora

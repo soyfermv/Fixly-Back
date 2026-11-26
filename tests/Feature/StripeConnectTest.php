@@ -178,6 +178,42 @@ class StripeConnectTest extends TestCase {
         $this->postJson('/api/stripe-connect/onboarding')->assertForbidden();
         $this->assertDatabaseCount('cuentas_stripe', 0);
     }
+    public function test_documentos_pendientes_y_vencidos_permiten_continuar_en_la_misma_cuenta(): void {
+        $cuenta = CuentaStripe::create([
+            'id_fraccionamiento' => $this->usuario->id_fraccionamiento,
+            'livemode' => false, 'clave' => (string) \Illuminate\Support\Str::uuid(),
+            'stripe_account_id' => 'acct_prueba',
+        ]);
+        $remote = $this->remote($cuenta);
+        $remote['requirements'] = [
+            'currently_due' => ['individual.verification.document'],
+            'past_due' => ['individual.verification.document', 'individual.verification.additional_document'],
+            'pending_verification' => [],
+        ];
+        $this->stripe->shouldReceive('cuenta')->once()->with('acct_prueba')->andReturn($remote);
+        $this->postJson('/api/stripe-connect/reconciliar')->assertOk()
+            ->assertJsonPath('pendientes', ['individual.verification.document', 'individual.verification.additional_document'])
+            ->assertJsonPath('en_revision', false);
+
+        $this->stripe->shouldNotReceive('crearCuenta');
+        $this->stripe->shouldReceive('enlace')->once()->with('acct_prueba')->andReturn('https://connect.stripe.com/verificar');
+        $this->postJson('/api/stripe-connect/onboarding')->assertOk()
+            ->assertJsonPath('url', 'https://connect.stripe.com/verificar');
+        $this->assertDatabaseCount('cuentas_stripe', 1);
+        $this->assertSame('acct_prueba', $cuenta->fresh()->stripe_account_id);
+    }
+    public function test_documentos_en_revision_no_se_reportan_como_pendientes_de_enviar(): void {
+        $cuenta = CuentaStripe::create([
+            'id_fraccionamiento' => $this->usuario->id_fraccionamiento,
+            'livemode' => false, 'clave' => (string) \Illuminate\Support\Str::uuid(),
+            'stripe_account_id' => 'acct_prueba',
+        ]);
+        $remote = $this->remote($cuenta);
+        $remote['requirements'] = ['currently_due' => [], 'past_due' => [], 'pending_verification' => ['individual.verification.document']];
+        $this->stripe->shouldReceive('cuenta')->once()->with('acct_prueba')->andReturn($remote);
+        $this->postJson('/api/stripe-connect/reconciliar')->assertOk()
+            ->assertJsonPath('pendientes', [])->assertJsonPath('en_revision', true);
+    }
     /* removed obsolete dashboard and recovery tests */
     /*
     public function test_dashboard_login_sincroniza_y_devuelve_enlace_de_cuenta_conectada(): void {

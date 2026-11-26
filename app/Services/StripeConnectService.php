@@ -90,6 +90,18 @@ class StripeConnectService {
         $cuenta->update(['stripe_account_id' => $remote['id'], 'charges_enabled' => (bool) ($remote['charges_enabled'] ?? false), 'payouts_enabled' => (bool) ($remote['payouts_enabled'] ?? false), 'details_submitted' => (bool) ($remote['details_submitted'] ?? false), 'requirements' => $remote['requirements'] ?? [], 'sincronizado_at' => now()]);
     }
     private function resumen(?CuentaStripe $cuenta): array {
-        return ['conectada' => (bool) $cuenta?->stripe_account_id, 'charges_enabled' => (bool) $cuenta?->charges_enabled, 'payouts_enabled' => (bool) $cuenta?->payouts_enabled, 'details_submitted' => (bool) $cuenta?->details_submitted, 'pendientes' => $cuenta?->requirements['currently_due'] ?? [], 'livemode' => $this->stripe->livemode()];
+        $requisitos = $cuenta?->requirements ?? [];
+        $pendientes = array_values(array_unique(array_merge(
+            $requisitos['currently_due'] ?? [], $requisitos['past_due'] ?? []
+        )));
+        return [
+            'conectada' => (bool) $cuenta?->stripe_account_id,
+            'charges_enabled' => (bool) $cuenta?->charges_enabled,
+            'payouts_enabled' => (bool) $cuenta?->payouts_enabled,
+            'details_submitted' => (bool) $cuenta?->details_submitted,
+            'pendientes' => $pendientes,
+            'en_revision' => !empty($requisitos['pending_verification']),
+            'livemode' => $this->stripe->livemode(),
+        ];
     }
 }

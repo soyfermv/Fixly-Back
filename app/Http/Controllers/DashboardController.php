@@ -24,6 +24,7 @@ class DashboardController extends Controller
 
             // ─── CARGOS ───────────────────────────────────────────────
             $qCargos = DB::table('cargos')
+                ->leftJoinSub($this->abonosPorCargo($idFracc), 'abonos_dashboard', fn ($join) => $join->on('abonos_dashboard.id_cargo', '=', 'cargos.id'))
                 ->where('id_fraccionamiento', $idFracc)
                 ->where('activo', 1)
                 ->where('estatus', '!=', 'cancelado');
@@ -31,7 +32,7 @@ class DashboardController extends Controller
             $this->aplicarFiltroFecha($qCargos, 'fecha_emision', $anio, $mes);
 
             $cargosAgrupados = (clone $qCargos)
-                ->selectRaw("{$cargoGroupExpr} as periodo, SUM(monto + monto_recargo) as total")
+                ->selectRaw("{$cargoGroupExpr} as periodo, SUM(".$this->saldoCargoExpression().") as saldo")
                 ->groupByRaw($cargoGroupExpr)
                 ->get()
                 ->keyBy('periodo');
@@ -78,13 +79,13 @@ class DashboardController extends Controller
                 }
 
                 $finanzas = $aniosDisponibles->map(function ($y) use ($cargosAgrupados, $pagosAgrupados) {
-                    $cargos = isset($cargosAgrupados[$y]) ? $cargosAgrupados[$y]->total : 0;
+                    $saldo = $cargosAgrupados[$y]->saldo ?? 0;
                     $pagos  = isset($pagosAgrupados[$y])  ? $pagosAgrupados[$y]->total  : 0;
 
                     return [
                         'mes'      => (string) $y,
-                        'ingresos' => (int) $pagos,
-                        'adeudos'  => (int) max($cargos - $pagos, 0),
+                        'ingresos' => round((float) $pagos, 2),
+                        'adeudos'  => round((float) $saldo, 2),
                     ];
                 });
 
@@ -98,13 +99,13 @@ class DashboardController extends Controller
                 $rangoMeses = $tieneMes ? [(int) $mes] : range(1, 12);
 
                 $finanzas = collect($rangoMeses)->map(function ($m) use ($cargosAgrupados, $pagosAgrupados) {
-                    $cargos = isset($cargosAgrupados[$m]) ? $cargosAgrupados[$m]->total : 0;
+                    $saldo = $cargosAgrupados[$m]->saldo ?? 0;
                     $pagos  = isset($pagosAgrupados[$m])  ? $pagosAgrupados[$m]->total  : 0;
 
                     return [
                         'mes'      => $this->mesNombre($m),
-                        'ingresos' => (int) $pagos,
-                        'adeudos'  => (int) max($cargos - $pagos, 0),
+                        'ingresos' => round((float) $pagos, 2),
+                        'adeudos'  => round((float) $saldo, 2),
                     ];
                 });
 
@@ -129,16 +130,16 @@ class DashboardController extends Controller
             // ─── RESUMEN GENERAL (KPIs SUPERIORES) ────────────────────
             $totalCargos = (clone $qCargos)->sum(DB::raw('monto + monto_recargo'));
             $totalPagos  = (clone $qPagos)->sum('monto');
-            $adeudoTotal = $totalCargos - $totalPagos;
+            $adeudoTotal = (clone $qCargos)->sum(DB::raw($this->saldoCargoExpression()));
 
             return response()->json([
                 'finanzas'       => $finanzas->values(),
                 'reportes'       => $reportes->values(),
                 'estadoReportes' => $estadoReportes,
                 'resumen'        => [
-                    'total_cargos'   => (int) $totalCargos,
-                    'total_ingresos' => (int) $totalPagos,
-                    'total_adeudos'  => (int) max($adeudoTotal, 0),
+                    'total_cargos'   => round((float) $totalCargos, 2),
+                    'total_ingresos' => round((float) $totalPagos, 2),
+                    'total_adeudos'  => round((float) $adeudoTotal, 2),
                 ]
             ]);
 
@@ -205,9 +206,7 @@ class DashboardController extends Controller
                 ->where('activo', true)
                 ->where('estatus', 'pagado');
 
-            if ($anio !== 'todos') {
-                $queryMeses->whereYear('fecha_pago', (int) $anio);
-            }
+            $this->aplicarFiltroFecha($queryMeses, 'fecha_pago', $anio, $mes);
 
             $mesesMasIngresos = $queryMeses
                 ->selectRaw("{$pagoMonthExpression} as mes_num, SUM(monto) as total")
@@ -246,11 +245,22 @@ class DashboardController extends Controller
             $tieneMes    = (!$esHistorico && $mes !== 'todos');
 
             // 1. TIEMPO PROMEDIO DE RESOLUCIÓN DE REPORTES (EN HORAS) POR TIPO
-            $diffHoursExpr = $driver === 'sqlite'
-                ? "(julianday(reportes.updated_at) - julianday(reportes.created_at)) * 24"
-                : "EXTRACT(EPOCH FROM (reportes.updated_at - reportes.created_at)) / 3600";
+            $diffHoursExpr = match ($driver) {
+                'sqlite' => "(julianday(resoluciones.fecha_resolucion) - julianday(reportes.created_at)) * 24",
+                'mysql', 'mariadb' => "TIMESTAMPDIFF(SECOND, reportes.created_at, resoluciones.fecha_resolucion) / 3600.0",
+                default => "EXTRACT(EPOCH FROM (resoluciones.fecha_resolucion - reportes.created_at)) / 3600",
+            };
+
+            // Primera resolución registrada, sin inferir fechas a partir de ediciones posteriores.
+            $resoluciones = DB::table('seguimiento_reporte as s')
+                ->join('reportes as origen', 'origen.id', '=', 's.id_reporte')
+                ->where('s.id_fraccionamiento', $idFracc)->where('origen.id_fraccionamiento', $idFracc)
+                ->whereIn('s.estatus', ['resuelto', 'cerrado'])
+                ->whereColumn('s.fecha_actualizacion', '>=', 'origen.created_at')
+                ->selectRaw('s.id_reporte, MIN(s.fecha_actualizacion) as fecha_resolucion')->groupBy('s.id_reporte');
 
             $queryResolucion = DB::table('reportes')
+                ->joinSub($resoluciones, 'resoluciones', fn ($join) => $join->on('resoluciones.id_reporte', '=', 'reportes.id'))
                 ->join('tipo_reporte', 'reportes.id_tipo_reporte', '=', 'tipo_reporte.id')
                 ->where('reportes.id_fraccionamiento', $idFracc)
                 ->whereIn('reportes.estatus', ['resuelto', 'cerrado']);
@@ -268,7 +278,7 @@ class DashboardController extends Controller
                 ->get()
                 ->map(fn ($item) => [
                     'tipo'  => $item->tipo,
-                    'horas' => max(0.1, (float) $item->horas_promedio),
+                    'horas' => max(0, (float) $item->horas_promedio),
                 ]);
 
             // 2. INGRESOS: CARGOS NORMALES (BASE) VS. RECARGOS
@@ -287,8 +297,8 @@ class DashboardController extends Controller
             $ingresosDesgloseRaw = $queryComposicion
                 ->selectRaw("
                     {$pagoGroupExpr} as periodo,
-                    SUM(LEAST(pagos.monto, cargos.monto)) as normal,
-                    SUM(GREATEST(0, pagos.monto - cargos.monto)) as recargos
+                    SUM(CASE WHEN pagos.monto < cargos.monto THEN pagos.monto ELSE cargos.monto END) as normal,
+                    SUM(CASE WHEN pagos.monto > cargos.monto THEN pagos.monto - cargos.monto ELSE 0 END) as recargos
                 ")
                 ->groupByRaw($pagoGroupExpr)
                 ->get()
@@ -322,6 +332,7 @@ class DashboardController extends Controller
 
             // 3. ANTIGÜEDAD DE ADEUDOS (CARTERA VENCIDA POR DÍAS DE ATRASO Y LOTES)
             $queryVencidos = DB::table('cargos')
+                ->leftJoinSub($this->abonosPorCargo($idFracc), 'abonos_dashboard', fn ($join) => $join->on('abonos_dashboard.id_cargo', '=', 'cargos.id'))
                 ->join('lotes', 'cargos.id_lote', '=', 'lotes.id')
                 ->where('cargos.id_fraccionamiento', $idFracc)
                 ->where('cargos.activo', true)
@@ -334,7 +345,7 @@ class DashboardController extends Controller
                 ->select(
                     'cargos.fecha_vencimiento',
                     'lotes.numero as lote_numero',
-                    DB::raw('(cargos.monto + cargos.monto_recargo) as total_adeudo')
+                    DB::raw($this->saldoCargoExpression().' as total_adeudo')
                 )
                 ->get();
 
@@ -349,6 +360,7 @@ class DashboardController extends Controller
             foreach ($cargosVencidos as $c) {
                 $dias = (int) \Carbon\Carbon::parse($c->fecha_vencimiento)->startOfDay()->diffInDays($hoy);
                 $monto = (float) $c->total_adeudo;
+                if ($monto <= 0) continue;
                 $lote = $c->lote_numero;
 
                 if ($dias <= 30) {
@@ -389,6 +401,20 @@ class DashboardController extends Controller
     }
 
     // ─── HELPERS DE FECHA Y PERIODO ──────────────────────────────────
+    private function abonosPorCargo($fraccionamiento)
+    {
+        // El saldo actual usa los pagos del cargo, aunque se hayan registrado en otro periodo.
+        return DB::table('pagos')->where('id_fraccionamiento', $fraccionamiento)
+            ->where('activo', true)->where('estatus', 'pagado')
+            ->selectRaw('id_cargo, SUM(monto) as total_pagado')->groupBy('id_cargo');
+    }
+
+    private function saldoCargoExpression(): string
+    {
+        $saldo = 'cargos.monto + cargos.monto_recargo - COALESCE(abonos_dashboard.total_pagado, 0)';
+        return "CASE WHEN cargos.estatus = 'pagado' THEN 0 WHEN {$saldo} > 0 THEN {$saldo} ELSE 0 END";
+    }
+
     private function aplicarFiltroFecha($query, string $column, $anio, $mes): void
     {
         if ($anio !== 'todos') {
@@ -413,16 +439,20 @@ class DashboardController extends Controller
 
     private function monthExpression(string $column): string
     {
-        return DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%m', {$column}) AS INTEGER)"
-            : "EXTRACT(MONTH FROM {$column})::int";
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "CAST(strftime('%m', {$column}) AS INTEGER)",
+            'mysql', 'mariadb' => "MONTH({$column})",
+            default => "EXTRACT(MONTH FROM {$column})::int",
+        };
     }
 
     private function yearExpression(string $column): string
     {
-        return DB::connection()->getDriverName() === 'sqlite'
-            ? "CAST(strftime('%Y', {$column}) AS INTEGER)"
-            : "EXTRACT(YEAR FROM {$column})::int";
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "CAST(strftime('%Y', {$column}) AS INTEGER)",
+            'mysql', 'mariadb' => "YEAR({$column})",
+            default => "EXTRACT(YEAR FROM {$column})::int",
+        };
     }
 
     // Obtener token de mapbox para el cliente

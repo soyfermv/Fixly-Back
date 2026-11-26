@@ -38,6 +38,10 @@ return [
         'token' => env('COPOMEX_TOKEN'),
     ],
 
+    'fixit' => [
+        'api_key' => env('FIXIT_API_KEY'),
+    ],
+
     'stripe' => [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
